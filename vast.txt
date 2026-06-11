@@ -1,0 +1,220 @@
+scp -r -P 8044 -i $env:USERPROFILE\.ssh\id_ed25519 "D:\docile\docile\custom_ft/new_code" root@171.248.245.1:/workspace/docile/custom_ft
+
+
+cd "D:\docile\docile\custom_ft" tar -cf your_project.tar your_project
+
+
+
+git clone https://github.com/rossumai/docile
+
+
+./download_dataset.sh cbbd81af annotated-trainval data/docile --unzip
+
+
+/workspace/docile/data/docile/pdfs
+
+python3 ocr.py --pdf-dir ~/workspace/docile/data/docile/pdfs --save-images --skip-existing
+
+
+
+python3 smoke_train.py --ckpt microsoft/layoutlmv3-base --window_words 175 --stride_words 125 --bs 4 --grad_accum 4 --lr 2e-5 --epochs 3 --max_steps 10 --eval_steps 999999 --save_steps 999999 --num_workers 2 --out runs/fit_check
+
+python3 smoke_train.py --ckpt microsoft/layoutlmv3-base --window_words 175 --stride_words 125 --bs 4 --grad_accum 4 --lr 2e-5 --epochs 3 --max_steps -1 --eval_steps 250 --save_steps 250 --num_workers 2 --out runs/base_win175_125
+
+python3 predict_windowed.py --ckpt_dir runs/base_win175_125/checkpoint-2502 --jsonl res/samples/val.jsonl --window_words 175 --stride_words 125 --out_jsonl predictions/val_word_preds.jsonl
+
+
+docile_evaluate --task KILE --dataset-path /workspace/docile/data/docile --split val --predictions predictions/preds_kile_val.json
+
+python3 make_official_split_jsonl.py --dataset_path /workspace/docile/data/docile --split val --in_jsonl res/samples/samples.jsonl --out_jsonl res/samples/val_official.jsonl
+
+
+docile_evaluate \
+  --task KILE \
+  --dataset-path /workspace/docile/data/docile \
+  --split val \
+  --predictions predictions/preds_kile_val_official.json
+  
+  to fix (bad accuraNCY)
+  
+  python3 bio_to_docile_preds_v2.py \
+  --samples_jsonl res/samples/val_official.jsonl \
+  --preds_jsonl predictions/val_official_word_preds.jsonl \
+  --out_json predictions/preds_kile_val_official_v2.json \
+  --min_word_conf 0.6 \
+  --min_span_score 0.5 \
+  --nms_iou 0.5 \
+  --topk_header 2 \
+  --topk_line_item 200
+  
+  
+  
+ docile_evaluate \
+  --task KILE \
+  --dataset-path /workspace/docile/data/docile \
+  --split val \
+  --predictions predictions/preds_kile_val_official_v2.json
+  
+  
+ KILE BASELINE
+ 
+ 
+ python3 bio_to_docile_preds_v3.py \
+  --samples_jsonl res/samples/val_official.jsonl \
+  --preds_jsonl predictions/val_official_word_preds.jsonl \
+  --out_json predictions/preds_kile_val_official_best2.json \
+  --min_word_conf 0.25 \
+  --min_span_score 0.20 \
+  --line_break_y 25 \
+  --score_mode min \
+  --nms_iou 0.5 \
+  --topk_header 1 \
+  --drop_line_items
+
+docile_evaluate --task KILE --dataset-path /workspace/docile/data/docile --split val \
+  --predictions predictions/preds_kile_val_official_best2.json
+  
+ 
+ 
+=================\
+updated train (new train split + val split)
+
+python3 smoke_train.py \
+  --ckpt microsoft/layoutlmv3-base \
+  --train_jsonl res/samples/train_official.jsonl \
+  --val_jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --bs 4 --grad_accum 4 \
+  --lr 2e-5 --epochs 3 --max_steps -1 \
+  --eval_steps 250 --save_steps 250 \
+  --num_workers 2 \
+  --out runs/base_official_train
+  
+  
+  
+ python3 predict_windowed.py \
+  --ckpt_dir runs/base_official_train/checkpoint-2538 \
+  --jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --out_jsonl predictions/val_official_word_preds_base_official.jsonl
+  
+  
+longer train
+
+
+python3 smoke_train.py \
+  --ckpt microsoft/layoutlmv3-base \
+  --train_jsonl res/samples/train_official.jsonl \
+  --val_jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --bs 4 --grad_accum 4 \
+  --lr 2e-5 --epochs 5 --max_steps -1 \
+  --eval_steps 250 --save_steps 250 \
+  --num_workers 2 \
+  --out runs/base_official_train_e5
+  
+  
+vor valid
+
+ls -1d runs/base_official_train_e5/checkpoint-* | sort -V | tail -n 3
+LAST=$(ls -1d runs/base_official_train_e5/checkpoint-* | sort -V | tail -n 1)
+echo $LAST
+
+python3 predict_windowed.py \
+  --ckpt_dir "$LAST" \
+  --jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --out_jsonl predictions/val_official_word_preds_base_official_e5.jsonl
+  
+  
+  
+python3 bio_to_docile_preds_v3.py \
+  --samples_jsonl res/samples/val_official.jsonl \
+  --preds_jsonl predictions/val_official_word_preds_base_official_e5.jsonl \
+  --out_json predictions/preds_kile_val_official_base_official_e5.json \
+  --min_word_conf 0.25 \
+  --min_span_score 0.20 \
+  --line_break_y 25 \
+  --score_mode min \
+  --nms_iou 0.5 \
+  --topk_header 1 \
+  --drop_line_items
+
+docile_evaluate --task KILE --dataset-path /workspace/docile/data/docile --split val \
+  --predictions predictions/preds_kile_val_official_base_official_e5.json
+  
+  
+  
+  
+python3 bio_to_docile_preds_lir.py \
+  --samples_jsonl res/samples/val_official.jsonl \
+  --preds_jsonl predictions/val_official_word_preds_base_official_e5.jsonl \
+  --out_json predictions/preds_lir_val_official_base_official_e5.json \
+  --min_word_conf 0.25 \
+  --min_field_score 0.25 \
+  --row_y_thr 18 \
+  --max_rows_per_doc 120 \
+  --score_mode p20
+
+docile_evaluate --task LIR --dataset-path /workspace/docile/data/docile --split val \
+  --predictions predictions/preds_lir_val_official_base_official_e5.json \
+  --evaluate-also-text
+  
+  
+  
+  
++++++ large model train
+
+python3 smoke_train.py \
+  --ckpt microsoft/layoutlmv3-large \
+  --train_jsonl res/samples/train_official.jsonl \
+  --val_jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --bs 2 --grad_accum 8 \
+  --lr 1e-5 --epochs 5 --max_steps -1 \
+  --eval_steps 250 --save_steps 250 \
+  --num_workers 2 \
+  --out runs/large_official_train_e5
+  
+  
+  
+runs/large_official_train_e5/checkpoint-4230
+
+python3 predict_windowed.py \
+  --ckpt_dir runs/large_official_train_e5/checkpoint-4230 \
+  --jsonl res/samples/val_official.jsonl \
+  --window_words 175 --stride_words 125 \
+  --out_jsonl predictions/val_official_word_preds_large_official_e5.jsonl
+  
+  
+python3 bio_to_docile_preds_v3.py \
+  --samples_jsonl res/samples/val_official.jsonl \
+  --preds_jsonl predictions/val_official_word_preds_large_official_e5.jsonl \
+  --out_json predictions/preds_kile_val_official_large_e5.json \
+  --min_word_conf 0.25 \
+  --min_span_score 0.20 \
+  --line_break_y 25 \
+  --score_mode min \
+  --nms_iou 0.5 \
+  --topk_header 1 \
+  --drop_line_items
+
+docile_evaluate --task KILE --dataset-path /workspace/docile/data/docile --split val \
+  --predictions predictions/preds_kile_val_official_large_e5.json
+
+
+
+
+
+
+
+
+
+####
+/workspace/docile/official_runs/layoutlmv3_base/checkpoint-2110
+
+python3 docile_inference_NER_multilabel_layoutLMv3.py \
+  --split val \
+  --docile_path /workspace/docile/data/docile \
+  --checkpoint /workspace/docile/official_runs/layoutlmv3_base/checkpoint-2110 \
+  --output_dir /workspace/docile/official_runs/layoutlmv3_base/inference_val

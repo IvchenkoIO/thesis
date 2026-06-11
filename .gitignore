@@ -1,0 +1,63 @@
+# Virtual environments
+.venv/
+venv/
+env/
+**/.venv/
+**/venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Secrets / env files
+.env
+.env.*
+*.key
+*.pem
+
+# Model checkpoints / fine-tuning artifacts
+checkpoints/
+**/checkpoints/
+models/
+**/models/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+optimizer.pt
+pytorch_model.bin
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Large generated/evaluation outputs
+outputs/
+runs/
+logs/
+wandb/
+eval_data/
+**/eval_data/
+*_words.json
+per_doc_runs.json
+per_doc_results.json
+
+# Personal/test PDFs
+invoice2.pdf
+Eldar-LPZ-FPS.pdf
+hci_exam_cheatsheet_v2.pdf
+
+# Archives/datasets
+*.zip
+*.tar
+*.gz
+datasets/
+data/

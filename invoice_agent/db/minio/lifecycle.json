@@ -1,0 +1,10 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-documents-prefix",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "documents/" },
+      "Expiration": { "Days": 7 }
+    }
+  ]
+}

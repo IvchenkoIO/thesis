@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Uploaded</title>
+
+    <style>
+      body { font-family: system-ui, Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+      .card { border: 1px solid #ddd; border-radius: 12px; padding: 20px; }
+      .row { margin: 12px 0; }
+      .hint { color: #555; font-size: 0.95rem; }
+      button { padding: 10px 14px; border-radius: 10px; border: 1px solid #333; background: #fff; cursor: pointer; }
+      a { text-decoration: none; }
+    </style>
+  </head>
+
+  <body>
+    <h1>Processing complete</h1>
+
+    <div class="card">
+      <div class="row hint">
+        Your document was processed successfully.
+      </div>
+
+      {% if trace_url %}
+        <div class="row">
+          <a href="{{ trace_url }}" target="_blank">
+            <button type="button">Open LangSmith Trace</button>
+          </a>
+        </div>
+      {% endif %}
+
+      {% if excel_download_url %}
+        <div class="row">
+          <a href="{{ excel_download_url }}">
+            <button type="button">Download Excel</button>
+          </a>
+        </div>
+      {% endif %}
+
+      {% if not trace_url and not excel_download_url %}
+        <div class="row hint">
+          No links available.
+        </div>
+      {% endif %}
+
+      <div class="row">
+        <a href="/">
+          <button type="button">Upload another</button>
+        </a>
+      </div>
+    </div>
+  </body>
+</html>
