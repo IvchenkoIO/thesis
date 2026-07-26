@@ -61,7 +61,7 @@ IDENTIFIER_HINTS = (
 )
 
 
-def infer_field_type(field_name: str) -> FieldType:
+def infer_field_type(field_name: str):
     name = str(field_name or "").strip().lower()
     if not name:
         return FieldType.TEXT

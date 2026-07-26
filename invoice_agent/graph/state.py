@@ -20,14 +20,6 @@ DocType = Literal[
 
 
 class State(TypedDict, total=False):
-    """
-    Global state that flows through the graph.
-
-    IMPORTANT RULE:
-    - Keep values JSON-serializable (dict, list, str, int, float, bool, None).
-    - Do NOT store model objects, PIL Images, torch tensors, database sessions, etc.
-      Store file paths or serialized representations instead.
-    """
     #thread
     thread_id: str
     langsmith_trace_share_url: str
@@ -128,6 +120,7 @@ class State(TypedDict, total=False):
     langsmith_trace_url: str
     langsmith_project: str
     variant: str
+    eval_mode: str
     main_checkpoint: str
     rerun_checkpoint: str
     rerun_triggered: bool

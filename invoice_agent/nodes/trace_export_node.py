@@ -10,17 +10,22 @@ from invoice_agent.graph.state import State
 from invoice_agent.graph.trace import trace
 from datetime import timedelta
 
-from invoice_agent.db.minio.minio_client import minio_client, MINIO_BUCKET
+from invoice_agent.db.minio.minio_client import minio_client,minio_public_client, MINIO_BUCKET
 
 
-def _get_excel_download_url(state: State) -> tuple[str | None, str | None]:
+
+
+
+
+
+def get_excel_download_url(state: State):
     excel_key = str(state.get("excel_key") or "").strip()
 
     if not excel_key:
         return None, "Missing excel_key in state."
 
     try:
-        url = minio_client.presigned_get_object(
+        url = minio_public_client.presigned_get_object(
             bucket_name=MINIO_BUCKET,
             object_name=excel_key,
             expires=timedelta(hours=2),
@@ -37,7 +42,7 @@ def _get_excel_download_url(state: State) -> tuple[str | None, str | None]:
         return None, str(exc)
 
 
-def _get_document_id(state: State) -> str:
+def get_document_id(state: State):
     final_result = state.get("final_result")
 
     if isinstance(final_result, dict):
@@ -52,7 +57,7 @@ def _get_document_id(state: State) -> str:
     ).strip()
 
 
-def _get_trace_id(state: State, run_tree: Any | None) -> str:
+def get_trace_id(state: State, run_tree: Any | None):
     trace_id = str(state.get("langsmith_trace_id") or "").strip()
 
     if trace_id:
@@ -64,7 +69,7 @@ def _get_trace_id(state: State, run_tree: Any | None) -> str:
     return ""
 
 
-def _get_or_create_share_url(client: Client, run_id: str) -> str | None:
+def get_or_create_share_url(client: Client, run_id: str):
     if not run_id:
         return None
 
@@ -77,14 +82,14 @@ def _get_or_create_share_url(client: Client, run_id: str) -> str | None:
     return str(client.share_run(run_id))
 
 
-def trace_export_node(state: State) -> Dict[str, Any]:
-    print("\n\n=========================")
-    print("INVOICE AGENT - TRACE EXPORT NODE")
+def trace_export_node(state: State):
+    #print("\n\n=========================")
+    #print("INVOICE AGENT - TRACE EXPORT NODE")
 
-    document_id = _get_document_id(state)
+    document_id = get_document_id(state)
     pipeline_run_id = str(state.get("run_id") or "").strip()
 
-    excel_download_url, excel_download_error = _get_excel_download_url(state)
+    excel_download_url, excel_download_error = get_excel_download_url(state)
     print(
         "[trace] "
         f"document_id={document_id} "
@@ -120,7 +125,7 @@ def trace_export_node(state: State) -> Dict[str, Any]:
     except Exception:
         pass
 
-    trace_id = _get_trace_id(state, run_tree)
+    trace_id = get_trace_id(state, run_tree)
 
     if not trace_id:
         print("[trace] share_url=None reason=missing_trace_id")
@@ -140,7 +145,7 @@ def trace_export_node(state: State) -> Dict[str, Any]:
         }
 
     try:
-        share_url = _get_or_create_share_url(client, trace_id)
+        share_url = get_or_create_share_url(client, trace_id)
     except Exception as exc:
         print(f"[trace] share_failed trace_id={trace_id} error={exc}")
         return {

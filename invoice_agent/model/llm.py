@@ -4,7 +4,7 @@ from langchain_openai import ChatOpenAI
 from invoice_agent.config import OPENAI_API_KEY, DEFAULT_MODEL
 
 @lru_cache(maxsize=8)
-def get_llm(model: str = DEFAULT_MODEL, temperature: float = 0.0) -> ChatOpenAI:
+def get_llm(model: str = DEFAULT_MODEL, temperature: float = 0.0):
     return ChatOpenAI(
         model=model,
         temperature=temperature,

@@ -26,11 +26,11 @@ class LayoutLMv3Runner:
     def __init__(self, checkpoint: str, state: State):
         self.checkpoint = str(checkpoint)
         self.state = state
-        self.device = self._get_device(str(state.get("ie_device", "auto")))
-        self.model, self.processor, self.id2label = self._load_model()
+        self.device = self.get_device(str(state.get("ie_device", "auto")))
+        self.model, self.processor, self.id2label = self.load_model()
 
     @staticmethod
-    def _get_device(device_pref: str) -> torch.device:
+    def get_device(device_pref: str):
         pref = str(device_pref or "auto").lower()
         if pref == "cpu":
             return torch.device("cpu")
@@ -38,7 +38,7 @@ class LayoutLMv3Runner:
             return torch.device("cuda" if torch.cuda.is_available() else "cpu")
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    def _load_model(self):
+    def load_model(self):
         ref = self.checkpoint
         cached = _MODEL_CACHE.get(ref)
         if cached is None:
@@ -60,7 +60,7 @@ class LayoutLMv3Runner:
             cached = (model, processor, id2label)
         return cached
 
-    def _window_params(self) -> tuple[int, int]:
+    def window_params(self):
         window_words = int(self.state.get("ie_window_words", 175))
         stride_words = int(self.state.get("ie_stride_words", 125))
         return window_words, stride_words
@@ -72,7 +72,7 @@ class LayoutLMv3Runner:
         page_image: Image.Image | None,
         page_index: int,
         state: State,
-    ) -> tuple[List[dict], Dict[str, Any]]:
+    ):
         if page_image is None:
             raise ValueError("LayoutLMv3Runner requires page_image")
 
@@ -104,7 +104,7 @@ class LayoutLMv3Runner:
                 "merged_word_scores": [],
             }
 
-        window_words, stride_words = self._window_params()
+        window_words, stride_words = self.window_params()
         windows = build_word_windows(
             n_words,
             window_words=window_words,

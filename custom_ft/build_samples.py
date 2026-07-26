@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""
-Build page-level training samples for LayoutLMv3 (token classification) from:
-  - DocTR OCR export JSONs (your cached res/ocr/<docid>.json)
-  - DocILE-style annotations JSONs (one per document)
-
-Outputs:
-  - samples.jsonl: one JSON object per page with {doc_id, page, image_path, words, boxes, labels}
-  - label2id.json / id2label.json (derived from annotation fieldtypes)
-
-Assumptions (your project layout):
-  - OCR export JSONs live at: <ocr_dir>/<docid>.json
-  - Page images live at:       <img_dir>/<docid>/<page:03d>.png  (000.png, 001.png, ...)
-
-Important: doc_id resolution
-  DocILE metadata.original_filename may refer to the *original source name* (e.g., rtyj0081.pdf),
-  while the dataset files (PDF/OCR/annotations) are often stored under a different id (e.g., UUID).
-  For joining OCR+images+GT, the most reliable id is usually the *annotation filename stem*.
-
-This script therefore:
-  - uses annotation filename stem as the canonical doc_id written to samples
-  - tries multiple candidates to locate OCR/images:
-      1) annotation stem (default + preferred)
-      2) metadata.original_filename stem (fallback)
-  - prints a clear message if it had to fall back.
-
-Matching/labeling:
-  - Convert GT bboxes (relative [0..1]) -> [0..1000] ints (to match LayoutLM boxes).
-  - For each OCR word, pick the GT box with highest IoU (or center-in-box) and assign its fieldtype.
-  - Convert fieldtype sequence to BIO tags.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -44,11 +13,11 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 # Geometry helpers
 # -------------------------
 
-def clamp_int(x: int, lo: int = 0, hi: int = 1000) -> int:
+def clamp_int(x: int, lo: int = 0, hi: int = 1000):
     return lo if x < lo else hi if x > hi else x
 
 
-def rel_bbox_to_1000(b: List[float]) -> List[int]:
+def rel_bbox_to_1000(b: List[float]):
     # b = [x0,y0,x1,y1] in 0..1 floats
     x0 = clamp_int(int(round(float(b[0]) * 1000)))
     y0 = clamp_int(int(round(float(b[1]) * 1000)))
@@ -61,11 +30,11 @@ def rel_bbox_to_1000(b: List[float]) -> List[int]:
     return [x0, y0, x1, y1]
 
 
-def area(box: List[int]) -> int:
+def area(box: List[int]):
     return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
 
 
-def iou(a: List[int], b: List[int]) -> float:
+def iou(a: List[int], b: List[int]):
     ax0, ay0, ax1, ay1 = a
     bx0, by0, bx1, by1 = b
     ix0, iy0 = max(ax0, bx0), max(ay0, by0)
@@ -78,7 +47,7 @@ def iou(a: List[int], b: List[int]) -> float:
     return float(inter) / float(denom) if denom > 0 else 0.0
 
 
-def center_in_box(word_box: List[int], gt_box: List[int]) -> bool:
+def center_in_box(word_box: List[int], gt_box: List[int]):
     wx0, wy0, wx1, wy1 = word_box
     cx = (wx0 + wx1) / 2.0
     cy = (wy0 + wy1) / 2.0
@@ -86,7 +55,7 @@ def center_in_box(word_box: List[int], gt_box: List[int]) -> bool:
     return (gx0 <= cx <= gx1) and (gy0 <= cy <= gy1)
 
 
-def doctr_geometry_to_1000(geom: List[List[float]]) -> List[int]:
+def doctr_geometry_to_1000(geom: List[List[float]]):
     # geom = [[x0,y0],[x1,y1]] in relative coords
     (x0, y0), (x1, y1) = geom
     return rel_bbox_to_1000([x0, y0, x1, y1])
@@ -96,7 +65,7 @@ def doctr_geometry_to_1000(geom: List[List[float]]) -> List[int]:
 # OCR loading (DocTR export JSON)
 # -------------------------
 
-def load_doctr_export_words_boxes(ocr_json_path: Path, *, prefer_snapped: bool) -> Tuple[List[List[str]], List[List[List[int]]]]:
+def load_doctr_export_words_boxes(ocr_json_path: Path, *, prefer_snapped: bool):
     export = json.loads(ocr_json_path.read_text(encoding="utf-8"))
     pages = export.get("pages", []) or []
 
@@ -148,7 +117,7 @@ class AnnInfo:
     gt: List[GTBox]
 
 
-def load_docile_annotations(ann_json_path: Path, *, include_line_items: bool, include_headers: bool) -> AnnInfo:
+def load_docile_annotations(ann_json_path: Path, *, include_line_items: bool, include_headers: bool):
     ann = json.loads(ann_json_path.read_text(encoding="utf-8"))
     md = ann.get("metadata", {}) or {}
 
@@ -210,13 +179,7 @@ def assign_word_fieldtypes(
     *,
     min_iou: float,
     use_center: bool,
-) -> Tuple[List[Optional[str]], Dict[int, bool]]:
-    """
-    For each word box, assign the fieldtype of the GT box with best overlap.
-    Returns:
-      - assigned fieldtype per word (None if O)
-      - coverage dict: {gt_index: True/False} indicating whether that GT box got >=1 word assigned
-    """
+):
     assigned: List[Optional[str]] = [None] * len(word_boxes)
     covered = {i: False for i in range(len(gt_boxes))}
 
@@ -250,7 +213,7 @@ def assign_word_fieldtypes(
     return assigned, covered
 
 
-def fieldtypes_to_bio(fieldtypes: List[Optional[str]]) -> List[str]:
+def fieldtypes_to_bio(fieldtypes: List[Optional[str]]):
     labels: List[str] = []
     prev: Optional[str] = None
     for ft in fieldtypes:
@@ -270,13 +233,13 @@ def fieldtypes_to_bio(fieldtypes: List[Optional[str]]) -> List[str]:
 # Utils
 # -------------------------
 
-def iter_json_files(dir_path: Path) -> Iterable[Path]:
+def iter_json_files(dir_path: Path):
     for p in sorted(dir_path.glob("*.json")):
         if p.is_file():
             yield p
 
 
-def fmt_time(sec: float) -> str:
+def fmt_time(sec: float):
     if sec == float("inf"):
         return "inf"
     sec = max(0.0, float(sec))
@@ -287,11 +250,7 @@ def fmt_time(sec: float) -> str:
     return f"{sec/3600:.2f}h"
 
 
-def resolve_existing_docid(ocr_dir: Path, img_dir: Path, ann_info: AnnInfo) -> Tuple[Optional[str], Optional[str], List[str]]:
-    """
-    Returns (ocr_docid, img_docid, candidates) where ocr_docid/img_docid are the ids that exist on disk.
-    We try candidates in order: annotation-stem, metadata-stem (if any).
-    """
+def resolve_existing_docid(ocr_dir: Path, img_dir: Path, ann_info: AnnInfo):
     candidates: List[str] = [ann_info.doc_id]
     if ann_info.meta_doc_id and ann_info.meta_doc_id not in candidates:
         candidates.append(ann_info.meta_doc_id)
@@ -315,7 +274,7 @@ def resolve_existing_docid(ocr_dir: Path, img_dir: Path, ann_info: AnnInfo) -> T
 # Main
 # -------------------------
 
-def main() -> None:
+def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ann-dir", type=str, required=True, help="Directory with DocILE annotation JSON files (one per document).")
     ap.add_argument("--ocr-dir", type=str, required=True, help="Directory with OCR export JSONs (res/ocr).")

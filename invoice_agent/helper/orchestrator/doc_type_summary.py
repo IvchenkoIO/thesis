@@ -1,6 +1,6 @@
 from typing import Any
 
-def extract_first_page_lines(page_payload: dict[str, Any], max_lines: int = 15) -> list[str]:
+def extract_first_page_lines(page_payload: dict[str, Any], max_lines: int = 15):
     page = page_payload.get("page") or {}
     blocks = page.get("blocks") or []
 
@@ -25,7 +25,7 @@ def extract_first_page_lines(page_payload: dict[str, Any], max_lines: int = 15) 
 
 
 
-def build_keyword_flags(lines: list[str]) -> dict[str, bool]:
+def build_keyword_flags(lines: list[str]):
     text = "\n".join(lines).lower()
 
     return {
@@ -42,7 +42,7 @@ def build_keyword_flags(lines: list[str]) -> dict[str, bool]:
         "has_thank_you": "thank you" in text,
     }
 
-def build_summary(page_payload: dict[str, Any], page_count: int) -> dict[str, Any]:
+def build_summary(page_payload: dict[str, Any], page_count: int):
     lines = extract_first_page_lines(page_payload, max_lines=15)
     words = page_payload.get("words") or []
 

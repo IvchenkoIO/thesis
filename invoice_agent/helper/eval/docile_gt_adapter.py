@@ -8,7 +8,7 @@ from typing import Any
 from .preprocessing import CanonicalDocument, PreprocessingConfig, normalize_field_value
 
 
-def _bbox_sort_key(entry: dict[str, Any]) -> tuple[int, float, float]:
+def bbox_sort_key(entry: dict[str, Any]):
     page = int(entry.get("page", 0) or 0)
     bbox = entry.get("bbox") or [0.0, 0.0, 0.0, 0.0]
     top = float(bbox[1]) if len(bbox) > 1 else 0.0
@@ -16,12 +16,12 @@ def _bbox_sort_key(entry: dict[str, Any]) -> tuple[int, float, float]:
     return (page, top, left)
 
 
-def _choose_header_value(
+def choose_header_value(
     field_name: str,
     entries: list[dict[str, Any]],
     *,
     config: PreprocessingConfig,
-) -> str:
+):
     candidates: list[tuple[str, int, int]] = []
     for entry in entries:
         normalized = normalize_field_value(field_name, entry.get("text"), config=config)
@@ -46,11 +46,11 @@ def _choose_header_value(
     return ranked[0][0]
 
 
-def _group_header_fields(
+def group_header_fields(
     payload: dict[str, Any],
     *,
     config: PreprocessingConfig,
-) -> dict[str, str]:
+):
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
     for entry in payload.get("field_extractions", []) or []:
@@ -63,18 +63,18 @@ def _group_header_fields(
 
     out: dict[str, str] = {}
     for field_name, entries in sorted(grouped.items()):
-        value = _choose_header_value(field_name, entries, config=config)
+        value = choose_header_value(field_name, entries, config=config)
         if value:
             out[field_name] = value
     return out
 
 
-def _group_line_items(
+def group_line_items(
     payload: dict[str, Any],
     *,
     config: PreprocessingConfig,
     duplicate_field_policy: str = "first",
-) -> list[dict[str, str]]:
+):
     grouped: dict[int, list[dict[str, Any]]] = defaultdict(list)
 
     for entry in payload.get("line_item_extractions", []) or []:
@@ -87,7 +87,7 @@ def _group_line_items(
 
     out: list[dict[str, str]] = []
     for line_item_id in sorted(grouped.keys()):
-        entries = sorted(grouped[line_item_id], key=_bbox_sort_key)
+        entries = sorted(grouped[line_item_id], key=bbox_sort_key)
         item: dict[str, str] = {}
         for entry in entries:
             field_name = str(entry.get("fieldtype") or "").strip()
@@ -126,13 +126,13 @@ def adapt_docile_annotation(
     *,
     config: PreprocessingConfig | None = None,
     duplicate_line_field_policy: str = "first",
-) -> CanonicalDocument:
+):
     config = config or PreprocessingConfig()
     if not isinstance(payload, dict):
         raise TypeError("DocILE annotation payload must be a JSON object")
 
-    fields = _group_header_fields(payload, config=config)
-    line_items = _group_line_items(
+    fields = group_header_fields(payload, config=config)
+    line_items = group_line_items(
         payload,
         config=config,
         duplicate_field_policy=duplicate_line_field_policy,
@@ -140,7 +140,7 @@ def adapt_docile_annotation(
     return CanonicalDocument(fields=fields, line_items=line_items)
 
 
-def load_docile_annotation(path: str | Path) -> dict[str, Any]:
+def load_docile_annotation(path: str | Path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
@@ -150,7 +150,7 @@ def convert_docile_file(
     *,
     config: PreprocessingConfig | None = None,
     duplicate_line_field_policy: str = "first",
-) -> dict[str, Any]:
+):
     payload = load_docile_annotation(in_path)
     canonical = adapt_docile_annotation(
         payload,

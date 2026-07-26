@@ -11,15 +11,7 @@ def deterministic_runtime_check(
     normalized_ie: dict[str, Any],
     profile: dict[str, Any],
     llm_enabled: bool,
-) -> dict[str, Any]:
-    """
-    Runtime heuristic only.
-
-    This is not offline evaluation:
-      - no GT
-      - no precision/recall/F1
-      - no field-value correctness
-    """
+):
     raw_score = score_extraction(normalized_ie, profile).to_dict()
     header_present, line_present = present_field_names(normalized_ie)
 

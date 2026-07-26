@@ -50,20 +50,20 @@ class CanonicalDocument:
     fields: dict[str, str]
     line_items: list[dict[str, str]]
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "fields": dict(self.fields),
             "line_items": [dict(item) for item in self.line_items],
         }
 
 
-def _strip_combining_marks(text: str) -> str:
+def strip_combining_marks(text: str):
     decomposed = unicodedata.normalize("NFKD", text)
     filtered = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return unicodedata.normalize("NFKC", filtered)
 
 
-def normalize_scalar(value: Any) -> str:
+def normalize_scalar(value: Any):
     if value is None:
         return ""
 
@@ -79,7 +79,7 @@ def normalize_scalar(value: Any) -> str:
         return " | ".join(parts)
 
     text = str(value)
-    text = _strip_combining_marks(text)
+    text = strip_combining_marks(text)
     text = text.replace("\n", " ").replace("\r", " ")
     text = text.replace("''", "'").replace('\\"', '"')
     text = WHITESPACE_RE.sub(" ", text).strip()
@@ -88,19 +88,19 @@ def normalize_scalar(value: Any) -> str:
     return text
 
 
-def normalize_text(value: str, *, lowercase: bool) -> str:
+def normalize_text(value: str, *, lowercase: bool):
     text = normalize_scalar(value)
     if lowercase:
         text = text.lower()
     return text
 
 
-def normalize_identifier(value: str, *, lowercase: bool) -> str:
+def normalize_identifier(value: str, *, lowercase: bool):
     text = normalize_text(value, lowercase=lowercase)
     return WHITESPACE_RE.sub(" ", text)
 
 
-def normalize_currency(value: str) -> str:
+def normalize_currency(value: str):
     text = normalize_scalar(value).upper()
     if not text:
         return ""
@@ -115,7 +115,7 @@ def normalize_currency(value: str) -> str:
     return text
 
 
-def normalize_decimal_string(value: str) -> str:
+def normalize_decimal_string(value: str):
     text = normalize_scalar(value)
     if not text:
         return ""
@@ -144,7 +144,7 @@ def normalize_decimal_string(value: str) -> str:
     return normalized or "0"
 
 
-def normalize_date(value: str) -> str:
+def normalize_date(value: str):
     text = normalize_scalar(value)
     if not text:
         return ""
@@ -190,7 +190,7 @@ def normalize_field_value(
     value: Any,
     *,
     config: PreprocessingConfig | None = None,
-) -> str:
+):
     config = config or PreprocessingConfig()
     field_type = infer_field_type(field_name)
 
@@ -211,7 +211,7 @@ def normalize_fields_dict(
     fields: dict[str, Any] | None,
     *,
     config: PreprocessingConfig | None = None,
-) -> dict[str, str]:
+):
     config = config or PreprocessingConfig()
     out: dict[str, str] = {}
     for key, value in (fields or {}).items():
@@ -228,7 +228,7 @@ def coerce_canonical_document(
     payload: dict[str, Any] | None,
     *,
     config: PreprocessingConfig | None = None,
-) -> CanonicalDocument:
+):
     config = config or PreprocessingConfig()
     payload = payload or {}
 
@@ -247,5 +247,5 @@ def coerce_canonical_document(
     return CanonicalDocument(fields=normalized_fields, line_items=normalized_line_items)
 
 
-def canonical_line_item_signature(item: dict[str, str]) -> tuple[tuple[str, str], ...]:
+def canonical_line_item_signature(item: dict[str, str]):
     return tuple(sorted((str(k), str(v)) for k, v in item.items() if v))

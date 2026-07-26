@@ -11,7 +11,7 @@ import invoice_agent.model.llm as helper_llm
 def coerce_llm_verdict(
     payload: dict[str, Any],
     checkpoint_candidates: list[str],
-) -> dict[str, Any]:
+):
     rerun_recommended = bool(payload.get("rerun_recommended", False))
     rerun_checkpoint = payload.get("rerun_checkpoint")
 
@@ -47,7 +47,7 @@ def call_llm_validator(
     available_checkpoints: list[str],
     rerun_allowed: bool,
     state: State,
-) -> tuple[dict[str, Any], str | None, str | None]:
+):
     prompt = build_runtime_validation_prompt(
         doc_type=doc_type,
         extraction=normalized_ie,

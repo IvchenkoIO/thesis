@@ -18,7 +18,7 @@ COMMON_EMPTY = {"", "n/a", "na", "none", "null", "unknown", "-", "--"}
 WHITESPACE_RE = re.compile(r"\s+")
 
 
-def normalize_quotes_and_dashes(text: str) -> str:
+def normalize_quotes_and_dashes(text: str):
     replacements = {
         "\u2018": "'",
         "\u2019": "'",
@@ -35,7 +35,7 @@ def normalize_quotes_and_dashes(text: str) -> str:
     return text
 
 
-def normalize_text_scalar(value: Any) -> str:
+def normalize_text_scalar(value: Any):
     if value is None:
         return ""
 
@@ -59,7 +59,7 @@ def normalize_text_scalar(value: Any) -> str:
     return text
 
 
-def normalize_amount(text: str) -> str:
+def normalize_amount(text: str):
     cleaned = normalize_text_scalar(text)
     if not cleaned:
         return ""
@@ -85,7 +85,7 @@ def normalize_amount(text: str) -> str:
     return format(value.quantize(Decimal("0.01")), "f")
 
 
-def normalize_date(text: str) -> str:
+def normalize_date(text: str):
     value = normalize_text_scalar(text)
     if not value:
         return ""
@@ -112,7 +112,7 @@ def normalize_date(text: str) -> str:
     return value
 
 
-def normalize_currency(text: str) -> str:
+def normalize_currency(text: str):
     value = normalize_text_scalar(text).upper()
     if not value:
         return ""
@@ -126,7 +126,7 @@ def normalize_currency(text: str) -> str:
     return value
 
 
-def infer_field_kind(field_name: str) -> str:
+def infer_field_kind(field_name: str):
     name = field_name.lower()
     if "date" in name:
         return "date"
@@ -137,7 +137,7 @@ def infer_field_kind(field_name: str) -> str:
     return "text"
 
 
-def normalize_value_for_field(field_name: str, value: Any) -> str:
+def normalize_value_for_field(field_name: str, value: Any):
     kind = infer_field_kind(field_name)
     raw = normalize_text_scalar(value)
     if not raw:
@@ -151,7 +151,7 @@ def normalize_value_for_field(field_name: str, value: Any) -> str:
     return raw
 
 
-def choose_best_header_value(values: list[dict[str, Any]], field_name: str) -> str:
+def choose_best_header_value(values: list[dict[str, Any]], field_name: str):
     normalized_values: list[str] = []
     for item in values:
         normalized = normalize_value_for_field(field_name, item.get("text"))
@@ -169,7 +169,7 @@ def choose_best_header_value(values: list[dict[str, Any]], field_name: str) -> s
     return best
 
 
-def build_canonical_header_fields(annotation: dict[str, Any]) -> dict[str, str]:
+def build_canonical_header_fields(annotation: dict[str, Any]):
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for entry in annotation.get("field_extractions", []) or []:
         field_name = str(entry.get("fieldtype") or "").strip()
@@ -185,7 +185,7 @@ def build_canonical_header_fields(annotation: dict[str, Any]) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
-def build_canonical_line_items(annotation: dict[str, Any]) -> list[dict[str, str]]:
+def build_canonical_line_items(annotation: dict[str, Any]):
     rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in annotation.get("line_item_extractions", []) or []:
         line_item_id = entry.get("line_item_id")
@@ -229,7 +229,7 @@ def build_canonical_line_items(annotation: dict[str, Any]) -> list[dict[str, str
     return line_items
 
 
-def build_canonical_gt(annotation_path: Path) -> dict[str, Any]:
+def build_canonical_gt(annotation_path: Path):
     annotation = json.loads(annotation_path.read_text(encoding="utf-8"))
     metadata = annotation.get("metadata", {}) or {}
 
@@ -244,7 +244,7 @@ def build_canonical_gt(annotation_path: Path) -> dict[str, Any]:
     }
 
 
-def aggregate_field_stats(canonical_docs: list[dict[str, Any]]) -> dict[str, Any]:
+def aggregate_field_stats(canonical_docs: list[dict[str, Any]]):
     by_type_docs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for doc in canonical_docs:
         by_type_docs[str(doc["doc_type"])].append(doc)
@@ -281,7 +281,7 @@ def build_common_fields_by_type(
     *,
     header_threshold: float,
     line_threshold: float,
-) -> dict[str, Any]:
+):
     out: dict[str, Any] = {}
     for doc_type, payload in sorted(field_stats_by_type.items()):
         header_common = [
@@ -301,7 +301,7 @@ def build_common_fields_by_type(
     return out
 
 
-def build_all_seen_fields_by_type(field_stats_by_type: dict[str, Any]) -> dict[str, Any]:
+def build_all_seen_fields_by_type(field_stats_by_type: dict[str, Any]):
     out: dict[str, Any] = {}
     for doc_type, payload in sorted(field_stats_by_type.items()):
         out[doc_type] = {
@@ -311,12 +311,48 @@ def build_all_seen_fields_by_type(field_stats_by_type: dict[str, Any]) -> dict[s
     return out
 
 
-def write_json(path: Path, payload: Any) -> None:
+def write_json(path: Path, payload: Any):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def main() -> None:
+def load_doc_ids_from_batch_log(path: Path, status: str):
+    doc_ids: set[str] = set()
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if status and str(payload.get("status") or "") != status:
+                continue
+            doc_id = str(payload.get("doc_id") or "").strip()
+            if doc_id:
+                doc_ids.add(doc_id)
+    return doc_ids
+
+
+def load_doc_ids_from_text(path: Path):
+    doc_ids: set[str] = set()
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            doc_id = line.strip()
+            if doc_id and not doc_id.startswith("#"):
+                doc_ids.add(doc_id)
+    return doc_ids
+
+
+def clean_generated_outputs(*, canonical_dir: Path, raw_dir: Path, clean_raw: bool):
+    if canonical_dir.exists():
+        shutil.rmtree(canonical_dir)
+    if clean_raw and raw_dir.exists():
+        shutil.rmtree(raw_dir)
+
+
+def main():
     parser = argparse.ArgumentParser(
         description="Prepare DocILE GT assets for deterministic evaluation."
     )
@@ -339,6 +375,28 @@ def main() -> None:
         default=0.35,
         help="Frequency threshold for common line-item fields. Default: 0.35",
     )
+    parser.add_argument(
+        "--used_log",
+        action="append",
+        default=[],
+        help="Batch JSONL log from run_eval_batch.py. Only matching doc_id entries are prepared. Can be repeated.",
+    )
+    parser.add_argument(
+        "--used_status",
+        default="ok",
+        help="Status to include from --used_log. Default: ok. Use empty string to include all statuses.",
+    )
+    parser.add_argument(
+        "--used_doc_ids",
+        action="append",
+        default=[],
+        help="Text file with one doc_id per line. Can be repeated.",
+    )
+    parser.add_argument(
+        "--clean_generated",
+        action="store_true",
+        help="Delete output_dir/canonical_gt and copied raw_annotations before writing the filtered GT.",
+    )
     args = parser.parse_args()
 
     annotations_dir = Path(args.annotations_dir).resolve()
@@ -352,6 +410,39 @@ def main() -> None:
     annotation_files = sorted(annotations_dir.glob("*.json"))
     if not annotation_files:
         raise FileNotFoundError(f"No annotation JSON files found in: {annotations_dir}")
+
+    used_doc_ids: set[str] = set()
+    for raw_path in args.used_log:
+        log_path = Path(raw_path).resolve()
+        if not log_path.is_file():
+            raise FileNotFoundError(f"Used batch log not found: {log_path}")
+        used_doc_ids.update(load_doc_ids_from_batch_log(log_path, args.used_status))
+
+    for raw_path in args.used_doc_ids:
+        ids_path = Path(raw_path).resolve()
+        if not ids_path.is_file():
+            raise FileNotFoundError(f"Used doc-id file not found: {ids_path}")
+        used_doc_ids.update(load_doc_ids_from_text(ids_path))
+
+    matched_doc_ids: set[str] = set()
+    missing_doc_ids: list[str] = []
+    if used_doc_ids:
+        by_stem = {path.stem: path for path in annotation_files}
+        matched_doc_ids = set(by_stem).intersection(used_doc_ids)
+        missing_doc_ids = sorted(used_doc_ids - set(by_stem))
+        annotation_files = [by_stem[doc_id] for doc_id in sorted(matched_doc_ids)]
+        if not annotation_files:
+            raise FileNotFoundError(
+                "No annotation JSON files matched the provided used doc ids. "
+                "Check that PDF stems and annotation stems are identical."
+            )
+
+    if args.clean_generated:
+        clean_generated_outputs(
+            canonical_dir=canonical_dir,
+            raw_dir=raw_dir,
+            clean_raw=args.copy_raw,
+        )
 
     canonical_docs: list[dict[str, Any]] = []
     for annotation_path in annotation_files:
@@ -378,6 +469,10 @@ def main() -> None:
     summary = {
         "documents_processed": len(canonical_docs),
         "doc_types": sorted({doc["doc_type"] for doc in canonical_docs}),
+        "used_doc_ids_requested": len(used_doc_ids),
+        "used_doc_ids_matched": len(matched_doc_ids) if used_doc_ids else None,
+        "used_doc_ids_missing": len(missing_doc_ids) if used_doc_ids else None,
+        "used_doc_ids_missing_sample": missing_doc_ids[:20],
         "canonical_gt_dir": str(canonical_dir),
         "field_stats_by_type": str(output_dir / "field_stats_by_type.json"),
         "common_fields_by_type": str(output_dir / "common_fields_by_type.json"),

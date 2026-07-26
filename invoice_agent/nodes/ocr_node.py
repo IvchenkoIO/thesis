@@ -17,7 +17,7 @@ import invoice_agent.db.minio.minio_store as minio_store
 import invoice_agent.helper.helper_funcs.filetype_check as helper_filetype
 
 
-def read_ocr_config(state: State) -> dict[str, Any]:
+def read_ocr_config(state: State):
     #render_scale = state.get("ocr_render_scale")
     #render_scale = dpi_to_pdfium_scale(dpi)
     dpi = int(state.get("ocr_dpi", 200))
@@ -52,10 +52,7 @@ def read_ocr_config(state: State) -> dict[str, Any]:
         "min_block_gap": float(state.get("ocr_min_block_gap", 0.01)),
     }
 
-def ocr_node(state: State) -> dict:
-    print("\n\n=========================")
-    print("INVOICE AGENT - OCR NODE")
-
+def ocr_node(state: State):
     file_key = state.get("file_file_key")
     if not file_key:
         raise KeyError("state['file_file_key'] (or legacy 'file_key') is required")

@@ -21,14 +21,14 @@ class ProfileError(RuntimeError):
     pass
 
 
-def load_profiles(profile_path: str | Path) -> dict[str, Any]:
+def load_profiles(profile_path: str | Path):
     path = Path(profile_path)
     if not path.exists():
         raise ProfileError(f"Expected profile file not found: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _empty_family_bucket() -> dict[str, Any]:
+def empty_family_bucket():
     return {
         "doc_count": 0,
         "header_counts": {},
@@ -43,11 +43,11 @@ def build_family_profiles(
     header_secondary_threshold: float = 0.15,
     line_core_threshold: float = 0.35,
     line_secondary_threshold: float = 0.10,
-) -> dict[str, Any]:
+):
     families: dict[str, Any] = {
-        "invoice_like": _empty_family_bucket(),
-        "order_like": _empty_family_bucket(),
-        "receipt": _empty_family_bucket(),
+        "invoice_like": empty_family_bucket(),
+        "order_like": empty_family_bucket(),
+        "receipt": empty_family_bucket(),
     }
 
     for doc_type, profile in type_profiles.items():
@@ -132,7 +132,7 @@ def bucket_fields(
     *,
     core_threshold: float,
     secondary_threshold: float,
-) -> dict[str, list[str]]:
+):
     core: list[str] = []
     secondary: list[str] = []
     rare: list[str] = []
@@ -155,7 +155,7 @@ def get_profile_for_doc_type(
     family_profiles: dict[str, Any],
     *,
     low_support_threshold: int = 100,
-) -> tuple[dict[str, Any], str]:
+):
     exact = type_profiles.get(doc_type)
     if exact:
         if int(exact.get("doc_count", 0)) >= low_support_threshold:

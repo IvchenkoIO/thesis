@@ -12,7 +12,7 @@ from invoice_agent.db.postgres.session import SessionLocal
 from invoice_agent.db.postgres.models import Document, PipelineRun, ExtractionResult
 
 
-def _is_retryable_disconnect(exc: DBAPIError) -> bool:
+def is_retryable_disconnect(exc: DBAPIError):
     if exc.connection_invalidated:
         return True
 
@@ -28,7 +28,7 @@ def _is_retryable_disconnect(exc: DBAPIError) -> bool:
     )
 
 
-def _short_checkpoint(value: Any) -> str | None:
+def short_checkpoint(value: Any):
     if not value:
         return None
     text = str(value).strip()
@@ -37,7 +37,7 @@ def _short_checkpoint(value: Any) -> str | None:
     return text.rstrip("/\\").replace("\\", "/").rsplit("/", 1)[-1]
 
 
-def _thread_id(state: dict[str, Any], config: dict[str, Any] | None = None) -> str | None:
+def thread_id_func(state: dict[str, Any], config: dict[str, Any] | None = None):
     value = state.get("thread_id")
 
     if not value and isinstance(config, dict):
@@ -52,7 +52,7 @@ def _thread_id(state: dict[str, Any], config: dict[str, Any] | None = None) -> s
     return text or None
 
 
-def _doc_type(state: dict[str, Any], final_result: dict[str, Any]) -> str | None:
+def doc_type_func(state: dict[str, Any], final_result: dict[str, Any]):
     value = (
         state.get("document_type")
         or final_result.get("document_type")
@@ -61,7 +61,7 @@ def _doc_type(state: dict[str, Any], final_result: dict[str, Any]) -> str | None
     return str(value) if value else None
 
 
-def _final_result(state: dict[str, Any]) -> dict[str, Any]:
+def final_result_func(state: dict[str, Any]):
     result = (
         state.get("final_result")
         or state.get("final_json")
@@ -72,7 +72,7 @@ def _final_result(state: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _artifact_keys(state: dict[str, Any]) -> dict[str, str]:
+def artifact_keys_func(state: dict[str, Any]):
     keys = {
         "ocr": state.get("ocr_key") or state.get("ocr_export_key"),
         "ie_current": state.get("ie_export_key"),
@@ -87,7 +87,7 @@ def _artifact_keys(state: dict[str, Any]) -> dict[str, str]:
     return {key: str(value) for key, value in keys.items() if value}
 
 
-def _ie_attempts(state: dict[str, Any]) -> list[dict[str, Any]]:
+def ie_attempts(state: dict[str, Any]) :
     runs = state.get("ie_runs")
     if not isinstance(runs, list):
         return []
@@ -102,7 +102,7 @@ def _ie_attempts(state: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "attempt": index,
                 "run_id": run.get("run_id"),
-                "checkpoint": _short_checkpoint(checkpoint),
+                "checkpoint": short_checkpoint(checkpoint),
                 "backend": run.get("ie_backend"),
                 "source": run.get("ie_checkpoint_source"),
                 "n_pages": run.get("n_pages"),
@@ -112,7 +112,7 @@ def _ie_attempts(state: dict[str, Any]) -> list[dict[str, Any]]:
     return attempts
 
 
-def _langsmith_info(state: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+def langsmith_info(state: dict[str, Any]):
     trace_id = state.get("langsmith_trace_id")
     project = state.get("langsmith_project") or os.getenv("LANGSMITH_PROJECT")
     trace_url = state.get("langsmith_trace_url")
@@ -131,17 +131,17 @@ def _langsmith_info(state: dict[str, Any]) -> tuple[str | None, str | None, str 
     )
 
 
-def _save_node_once(
+def save_node_once(
     state: dict[str, Any],
     logical_run_id: str,
     config: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+):
     db = SessionLocal()
     minio_bucket = os.getenv("MINIO_BUCKET", "doc-artifacts")
 
     try:
-        final_result = _final_result(state)
-        thread_id = _thread_id(state, config)
+        final_result = final_result_func(state)
+        thread_id = thread_id_func(state, config)
         document_ref = state.get("document_id") or state.get("file_doc_id")
         if document_ref is None:
             raise KeyError("save_node requires state['document_id'] or state['file_doc_id']")
@@ -169,7 +169,7 @@ def _save_node_once(
                 thread_id=thread_id,
                 dataset=state.get("dataset", "prod"),
                 external_id=str(document_ref),
-                document_type=_doc_type(state, final_result),
+                document_type=doc_type_func(state, final_result),
                 original_name=state.get("file_filename") or str(document_ref),
                 #mime_type=state.get("file_mime"),
                 #sha256=state.get("file_fingerprint"),
@@ -188,31 +188,31 @@ def _save_node_once(
             #if not document.sha256 and state.get("file_fingerprint"):
             #    document.sha256 = str(state.get("file_fingerprint"))
             if not document.document_type:
-                document.document_type = _doc_type(state, final_result)
+                document.document_type = doc_type_func(state, final_result)
 
         # run_001/run_002 are only unique per document, so namespace DB run id.
         db_run_id = f"doc_{document.id}_{logical_run_id}"
 
         validation = state.get("validation") if isinstance(state.get("validation"), dict) else {}
-        artifact_keys = _artifact_keys(state)
-        attempts = _ie_attempts(state)
+        artifact_keys = artifact_keys_func(state)
+        attempts = ie_attempts(state)
 
         main_checkpoint = (
             attempts[0]["checkpoint"]
             if attempts
-            else _short_checkpoint(state.get("main_checkpoint") or state.get("ie_used_checkpoint"))
+            else short_checkpoint(state.get("main_checkpoint") or state.get("ie_used_checkpoint"))
         )
         rerun_checkpoint = (
             attempts[-1]["checkpoint"]
             if len(attempts) > 1
-            else _short_checkpoint(
+            else short_checkpoint(
                 state.get("rerun_checkpoint")
                 or state.get("ie_rerun_checkpoint")
                 or validation.get("rerun_checkpoint")
             )
         )
 
-        trace_id, project_name, trace_url = _langsmith_info(state)
+        trace_id, project_name, trace_url = langsmith_info(state)
 
         run = db.get(PipelineRun, db_run_id)
         if run is None:
@@ -235,7 +235,7 @@ def _save_node_once(
         run.summary = {
             "logical_run_id": logical_run_id,
             "thread_id": thread_id,
-            "document_type": _doc_type(state, final_result),
+            "document_type": doc_type_func(state, final_result),
             "field_count": len(fields) if isinstance(fields, dict) else 0,
             "line_item_count": len(line_items) if isinstance(line_items, list) else 0,
             "validation_run_count": state.get("validation_run_count"),
@@ -268,7 +268,7 @@ def _save_node_once(
                 document_id=document.id,
                 run_id=db_run_id,
                 is_current=True,
-                document_type=_doc_type(state, final_result),
+                document_type=doc_type_func(state, final_result),
                 result_json=final_result,
                 final_json_key=artifact_keys.get("final_json"),
                 excel_key=artifact_keys.get("excel"),
@@ -277,7 +277,7 @@ def _save_node_once(
             db.add(result)
         else:
             result.is_current = True
-            result.document_type = _doc_type(state, final_result)
+            result.document_type = doc_type_func(state, final_result)
             result.result_json = final_result
             result.final_json_key = artifact_keys.get("final_json")
             result.excel_key = artifact_keys.get("excel")
@@ -288,7 +288,7 @@ def _save_node_once(
         document.status = "completed"
         document.current_run_id = db_run_id
         document.current_result_id = result.id
-        document.document_type = _doc_type(state, final_result)
+        document.document_type = doc_type_func(state, final_result)
         document.updated_at = datetime.utcnow()
 
         db.commit()
@@ -333,15 +333,15 @@ def _save_node_once(
 def save_node(
     state: dict[str, Any],
     config: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    print("\n\n=========================")
-    print("INVOICE AGENT - SAVE NODE")
+):
+    #print("\n\n=========================")
+    #print("INVOICE AGENT - SAVE NODE")
     logical_run_id = str(state.get("run_id") or f"run_{uuid4().hex}")
     print(f"[save] logical_run_id={logical_run_id}")
 
     try:
-        return _save_node_once(state, logical_run_id, config)
+        return save_node_once(state, logical_run_id, config)
     except DBAPIError as exc:
-        if not _is_retryable_disconnect(exc):
+        if not is_retryable_disconnect(exc):
             raise
-        return _save_node_once(state, logical_run_id, config)
+        return save_node_once(state, logical_run_id, config)

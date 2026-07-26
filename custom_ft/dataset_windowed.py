@@ -7,14 +7,6 @@ from torch.utils.data import Dataset
 
 
 class DocileWindowedTokenClsDataset(Dataset):
-    """
-    Builds overlapping word windows per page:
-      - each dataset item = (one page image) + (slice of words/boxes/labels)
-      - encodes with LayoutLMv3Processor(apply_ocr=False)
-      - aligns word-level BIO labels to token-level labels (-100 on non-first subtokens)
-
-    Important: we include an adaptive "shrink window" fallback if tokenization still truncates.
-    """
 
     def __init__(
         self,

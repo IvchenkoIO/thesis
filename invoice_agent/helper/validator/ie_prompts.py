@@ -10,14 +10,7 @@ def build_runtime_validation_prompt(
     extraction: dict[str, Any],
     allowed_checkpoints: list[str],
     rerun_allowed: bool,
-) -> str:
-    """
-    Build a lightweight runtime validator prompt.
-
-    This prompt is intentionally NOT used for thesis scoring. It only asks the LLM
-    for an operational verdict: accept the current extraction or rerun with one of
-    the allowed backup checkpoints.
-    """
+):
     payload = {
         "doc_type": doc_type,
         "extraction": extraction,

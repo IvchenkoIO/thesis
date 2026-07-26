@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import Any, Dict
 
-def trace(node: str, msg: str, **data: Any) -> Dict[str, Any]:
+def trace(node: str, msg: str, **data: Any):
     return {
         "trace": [{
             "id": str(uuid.uuid4()),

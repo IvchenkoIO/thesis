@@ -1,5 +1,6 @@
 import json
 import argparse
+from pathlib import Path
 import torch
 from transformers import (
     LayoutLMv3Processor,
@@ -135,7 +136,19 @@ def main():
     )
 
     trainer.train()
-    print(trainer.evaluate())
+    eval_result = trainer.evaluate()
+    print(eval_result)
+
+    # Save final model and processor/tokenizer files.
+    # This makes args.out usable as a self-contained checkpoint.
+    trainer.save_model(args.out)
+    processor.save_pretrained(args.out)
+
+    # Also save processor/tokenizer files into checkpoint-* folders.
+    # Trainer saves model weights/config there, but processor files are not always saved.
+    for ckpt_dir in sorted(Path(args.out).glob("checkpoint-*")):
+        processor.save_pretrained(ckpt_dir)
+        print(f"saved processor to {ckpt_dir}")
 
 
 if __name__ == "__main__":

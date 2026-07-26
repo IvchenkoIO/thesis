@@ -14,27 +14,27 @@ class Counts:
     fn: int = 0
 
     @property
-    def precision(self) -> float:
+    def precision(self):
         denom = self.tp + self.fp
         return self.tp / denom if denom else 0.0
 
     @property
-    def recall(self) -> float:
+    def recall(self):
         denom = self.tp + self.fn
         return self.tp / denom if denom else 0.0
 
     @property
-    def f1(self) -> float:
+    def f1(self):
         p = self.precision
         r = self.recall
         return 2 * p * r / (p + r) if (p + r) else 0.0
 
-    def add(self, other: "Counts") -> None:
+    def add(self, other: "Counts"):
         self.tp += other.tp
         self.fp += other.fp
         self.fn += other.fn
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "tp": self.tp,
             "fp": self.fp,
@@ -51,14 +51,14 @@ class Coverage:
     expected: int = 0
 
     @property
-    def rate(self) -> float:
+    def rate(self):
         return self.present / self.expected if self.expected else 0.0
 
-    def add(self, other: "Coverage") -> None:
+    def add(self, other: "Coverage"):
         self.present += other.present
         self.expected += other.expected
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "present": self.present,
             "expected": self.expected,
@@ -73,7 +73,7 @@ class FieldOutcome:
     pred_value: str
     gt_value: str
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return asdict(self)
 
 
@@ -84,7 +84,7 @@ class HeaderEvaluation:
     outcomes: dict[str, FieldOutcome]
     fully_correct: bool
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "counts": self.counts.to_dict(),
             "coverage": self.coverage.to_dict(),
@@ -102,7 +102,7 @@ class LineItemEvaluation:
     gt_row_count: int
     fully_correct: bool
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "counts": self.counts.to_dict(),
             "matched_pairs": [list(pair) for pair in self.matched_pairs],
@@ -121,7 +121,7 @@ class DocumentEvaluation:
     line_items: LineItemEvaluation | None
     fully_correct_document: bool
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "doc_id": self.doc_id,
             "all_header": self.all_header.to_dict(),
@@ -137,10 +137,10 @@ class FieldAccuracy:
     total: int = 0
 
     @property
-    def accuracy(self) -> float:
+    def accuracy(self):
         return self.correct / self.total if self.total else 0.0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "correct": self.correct,
             "total": self.total,
@@ -160,7 +160,7 @@ class CorpusEvaluation:
     fully_correct_document_rate: float
     common_field_accuracy: dict[str, FieldAccuracy] = field(default_factory=dict)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return {
             "document_count": self.document_count,
             "all_header": self.all_header_counts.to_dict(),
@@ -182,7 +182,7 @@ def values_match(
     gt_value: str,
     *,
     config: PreprocessingConfig,
-) -> bool:
+):
     if pred_value == gt_value:
         return True
     if field_name in config.fuzzy_text_fields:
@@ -195,7 +195,7 @@ def evaluate_field_coverage(
     gt_fields: dict[str, str],
     *,
     field_subset: set[str] | None = None,
-) -> Coverage:
+):
     relevant_gt = {
         field_name
         for field_name, gt_value in gt_fields.items()
@@ -211,7 +211,7 @@ def evaluate_header_fields(
     *,
     config: PreprocessingConfig,
     field_subset: set[str] | None = None,
-) -> HeaderEvaluation:
+):
     if field_subset is None:
         relevant_fields = set(pred_fields.keys()) | set(gt_fields.keys())
     else:
@@ -246,23 +246,23 @@ def evaluate_header_fields(
     return HeaderEvaluation(counts=counts, coverage=coverage, outcomes=outcomes, fully_correct=fully_correct)
 
 
-def _line_item_pair_set(item: dict[str, str]) -> set[tuple[str, str]]:
+def line_item_pair_set(item: dict[str, str]):
     return {(str(k), str(v)) for k, v in item.items() if v}
 
 
-def _line_item_similarity(pred_item: dict[str, str], gt_item: dict[str, str]) -> float:
-    pred_pairs = _line_item_pair_set(pred_item)
-    gt_pairs = _line_item_pair_set(gt_item)
+def line_item_similarity(pred_item: dict[str, str], gt_item: dict[str, str]):
+    pred_pairs = line_item_pair_set(pred_item)
+    gt_pairs = line_item_pair_set(gt_item)
     if not pred_pairs or not gt_pairs:
         return 0.0
     overlap = len(pred_pairs & gt_pairs)
     return (2 * overlap) / (len(pred_pairs) + len(gt_pairs))
 
 
-def _greedy_match_line_items(
+def greedy_match_line_items(
     pred_items: list[dict[str, str]],
     gt_items: list[dict[str, str]],
-) -> list[tuple[int, int]]:
+):
     unmatched_pred = set(range(len(pred_items)))
     unmatched_gt = set(range(len(gt_items)))
     matches: list[tuple[int, int]] = []
@@ -272,7 +272,7 @@ def _greedy_match_line_items(
         best_score = 0.0
         for pred_idx in unmatched_pred:
             for gt_idx in unmatched_gt:
-                score = _line_item_similarity(pred_items[pred_idx], gt_items[gt_idx])
+                score = line_item_similarity(pred_items[pred_idx], gt_items[gt_idx])
                 if score > best_score:
                     best_score = score
                     best_pair = (pred_idx, gt_idx)
@@ -290,9 +290,9 @@ def evaluate_line_items(
     gt_items: list[dict[str, str]],
     *,
     config: PreprocessingConfig,
-) -> LineItemEvaluation:
+):
     counts = Counts()
-    matches = _greedy_match_line_items(pred_items, gt_items)
+    matches = greedy_match_line_items(pred_items, gt_items)
     matched_pred = {pred_idx for pred_idx, _ in matches}
     matched_gt = {gt_idx for _, gt_idx in matches}
 
@@ -308,12 +308,12 @@ def evaluate_line_items(
     for pred_idx, pred_item in enumerate(pred_items):
         if pred_idx in matched_pred:
             continue
-        counts.fp += len(_line_item_pair_set(pred_item))
+        counts.fp += len(line_item_pair_set(pred_item))
 
     for gt_idx, gt_item in enumerate(gt_items):
         if gt_idx in matched_gt:
             continue
-        counts.fn += len(_line_item_pair_set(gt_item))
+        counts.fn += len(line_item_pair_set(gt_item))
 
     fully_correct = (
         counts.fp == 0
@@ -339,7 +339,7 @@ def evaluate_document(
     config: PreprocessingConfig | None = None,
     common_header_fields: set[str] | None = None,
     include_line_items: bool = True,
-) -> DocumentEvaluation:
+):
     config = config or PreprocessingConfig()
 
     all_header = evaluate_header_fields(
@@ -380,7 +380,7 @@ def aggregate_documents(
     documents: list[DocumentEvaluation],
     *,
     common_header_fields: set[str] | None = None,
-) -> CorpusEvaluation:
+):
     all_header_counts = Counts()
     all_header_coverage = Coverage()
     common_header_counts = Counts() if common_header_fields is not None else None

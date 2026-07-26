@@ -14,12 +14,21 @@ from invoice_agent.graph.build_test import build_test_graph
 from invoice_agent.nodes.save_node import save_node
 from invoice_agent.nodes.trace_export_node import trace_export_node
 import invoice_agent.helper.helper_funcs.hashing as hashing
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
 UPLOAD_DIR = "uploads"
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
 graph = build_test_graph()
 
+
+WEB_HOST=os.getenv("WEB_HOST","0.0.0.0")
+WEB_PORT=int(os.getenv("WEB_PORT","5000"))
+WEB_DEBUG=os.getenv("WEB_DEBUG","false").lower() in {"true", "1", "yes", "on"}
 @app.get("/")
 def index():
     thread_id = str(uuid.uuid4())
@@ -118,4 +127,4 @@ def upload():
 
 if __name__ == "__main__":
     health_check()
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(host=WEB_HOST, port=WEB_PORT, debug=WEB_DEBUG)

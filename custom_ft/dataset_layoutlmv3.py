@@ -5,11 +5,6 @@ from PIL import Image
 from torch.utils.data import Dataset
 
 class DocileTokenClsDataset(Dataset):
-    """
-    Reads samples.jsonl records of:
-      {doc_id, page, image_path, words, boxes, labels}
-    and produces LayoutLMv3-ready tensors with token-aligned labels.
-    """
     def __init__(self, jsonl_path, label2id_path, processor, max_length=512, limit=None):
         self.processor = processor
         self.max_length = max_length

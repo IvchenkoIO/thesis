@@ -12,6 +12,7 @@ import invoice_agent.db.minio.minio_store as minio_store
 from invoice_agent.graph.state import State
 from invoice_agent.graph.trace import trace
 from invoice_agent.helper.ie.document_routing import (
+    IE_PROFILE_DOCILE,
     normalize_doc_type,
     resolve_state_ie_profile,
 )
@@ -22,11 +23,11 @@ from invoice_agent.helper.validator.profile_pick import runtime_profile_from_sta
 from invoice_agent.helper.validator.run_index import append_run_to_index
 
 
-def now_iso() -> str:
+def now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def load_ie_payload(state: State) -> dict[str, Any]:
+def load_ie_payload(state: State):
     ie_export_key = state.get("ie_export_key")
     if not ie_export_key:
         raise KeyError("validator_node requires state['ie_export_key']")
@@ -38,7 +39,7 @@ def load_ie_payload(state: State) -> dict[str, Any]:
     return payload
 
 
-def validator_node(state: State) -> dict[str, Any]:
+def validator_node(state: State):
     print("\n\n\n\n\n")
     print("=========================")
     print("INVOICE AGENT - VALIDATOR NODE")
@@ -56,7 +57,6 @@ def validator_node(state: State) -> dict[str, Any]:
         or "unknown"
     )
 
-    ie_profile = resolve_state_ie_profile({"doc_type": doc_type})
     normalized_ie = normalize_ie_result(ie_payload)
 
     # RQ2 ablation flags from init_state.
@@ -81,6 +81,15 @@ def validator_node(state: State) -> dict[str, Any]:
         rq2_ie_validation_rerun_same
         or rq2_ie_validation_rerun_diff
     )
+
+    resolved_ie_profile = resolve_state_ie_profile({"doc_type": doc_type})
+    eval_forces_docile_profile = (
+        rq2_ie_only
+        or rq2_ie_validation
+        or rq2_ie_validation_rerun_same
+        or rq2_ie_validation_rerun_diff
+    )
+    ie_profile = IE_PROFILE_DOCILE if eval_forces_docile_profile else resolved_ie_profile
 
     run_count = int(state.get("validation_run_count", 0)) + 1
     max_runs = int(state.get("validation_max_runs", 2))
@@ -133,6 +142,12 @@ def validator_node(state: State) -> dict[str, Any]:
     )
 
     profile = runtime_profile_from_state(state, doc_type)
+    validation_profile_doc_type = str(
+        profile.get("_validation_profile_doc_type") or doc_type
+    )
+    validation_profile_source = str(
+        profile.get("_validation_profile_source") or "unknown"
+    )
 
     if validator_enabled:
         rule_verdict = deterministic_runtime_check(
@@ -151,6 +166,9 @@ def validator_node(state: State) -> dict[str, Any]:
             "consistency_issues": [],
             "reason": "validator disabled for IE-only ablation",
         }
+
+    rule_verdict["validation_profile_doc_type"] = validation_profile_doc_type
+    rule_verdict["validation_profile_source"] = validation_profile_source
 
     runtime_score = rule_verdict.get("runtime_score") or {}
     print(
@@ -205,6 +223,16 @@ def validator_node(state: State) -> dict[str, Any]:
     validator_would_rerun = bool(verdict["rerun_recommended"])
     requested_checkpoint = verdict.get("rerun_checkpoint")
     rerun_blocked_reason = None
+    rerun_policy = "none"
+
+    if rq2_ie_validation_rerun_same:
+        rerun_policy = "forced_same_checkpoint"
+    elif rq2_ie_validation_rerun_diff:
+        rerun_policy = "forced_diff_checkpoint"
+    elif rq2_ie_validation:
+        rerun_policy = "validator_only"
+    elif rq2_ie_only:
+        rerun_policy = "ie_only"
 
     if validator_would_rerun and not requested_checkpoint and available_checkpoints:
         requested_checkpoint = available_checkpoints[0]
@@ -222,10 +250,58 @@ def validator_node(state: State) -> dict[str, Any]:
     ):
         rerun_blocked_reason = "requested checkpoint already used in prior runs"
 
-    rerun_triggered = bool(
+    validator_triggered_rerun = bool(
         validator_would_rerun
         and requested_checkpoint
         and not rerun_blocked_reason
+    )
+
+    forced_same_checkpoint_rerun = bool(
+        rq2_ie_validation_rerun_same
+        and run_count == 1
+        and max_runs > 1
+        and current_checkpoint
+    )
+    forced_diff_checkpoint_rerun = bool(
+        rq2_ie_validation_rerun_diff
+        and run_count == 1
+        and max_runs > 1
+        and bool(available_checkpoints)
+    )
+
+    if (
+        rq2_ie_validation_rerun_same
+        and run_count == 1
+        and max_runs > 1
+        and not current_checkpoint
+        and not rerun_blocked_reason
+    ):
+        rerun_blocked_reason = "missing_current_checkpoint_for_forced_same_rerun"
+    elif (
+        rq2_ie_validation_rerun_diff
+        and run_count == 1
+        and max_runs > 1
+        and not available_checkpoints
+        and not rerun_blocked_reason
+    ):
+        rerun_blocked_reason = "missing_backup_checkpoint_for_forced_diff_rerun"
+
+    rerun_triggered = validator_triggered_rerun
+    rerun_trigger_source = "validator" if validator_triggered_rerun else None
+
+    if forced_same_checkpoint_rerun:
+        rerun_triggered = True
+        requested_checkpoint = current_checkpoint
+        rerun_blocked_reason = None
+        rerun_trigger_source = "forced_same_checkpoint"
+    elif forced_diff_checkpoint_rerun:
+        rerun_triggered = True
+        requested_checkpoint = available_checkpoints[0]
+        rerun_blocked_reason = None
+        rerun_trigger_source = "forced_diff_checkpoint"
+
+    rerun_forced_by_experiment = bool(
+        forced_same_checkpoint_rerun or forced_diff_checkpoint_rerun
     )
 
     if rerun_triggered:
@@ -238,6 +314,8 @@ def validator_node(state: State) -> dict[str, Any]:
         {
             "doc_id": document_id,
             "doc_type": doc_type,
+            "validation_profile_doc_type": validation_profile_doc_type,
+            "validation_profile_source": validation_profile_source,
             "ie_profile": ie_profile,
             "rq2_ie_only": rq2_ie_only,
             "rq2_ie_validation": rq2_ie_validation,
@@ -246,10 +324,14 @@ def validator_node(state: State) -> dict[str, Any]:
             "run_id": run_id,
             "checkpoint": current_checkpoint,
             "decision_source": decision_source,
+            "rerun_policy": rerun_policy,
+            "rerun_trigger_source": rerun_trigger_source,
+            "rerun_forced_by_experiment": rerun_forced_by_experiment,
             "rule_verdict": rule_verdict,
             "validator_would_rerun": validator_would_rerun,
             "rerun_recommended": validator_would_rerun,
             "rerun_triggered": rerun_triggered,
+            "rerun_triggered_by_validator": validator_triggered_rerun,
             "rerun_checkpoint": requested_checkpoint,
             "rerun_blocked_reason": rerun_blocked_reason,
             "llm_error": llm_error,
@@ -276,6 +358,11 @@ def validator_node(state: State) -> dict[str, Any]:
         validator_would_rerun=validator_would_rerun,
         rerun_triggered=rerun_triggered,
         final_run=not rerun_triggered,
+        rerun_policy=rerun_policy,
+        rerun_trigger_source=rerun_trigger_source,
+        rerun_forced_by_experiment=rerun_forced_by_experiment,
+        rerun_triggered_by_validator=validator_triggered_rerun,
+        rerun_blocked_reason=rerun_blocked_reason,
     )
 
     print(
@@ -283,12 +370,15 @@ def validator_node(state: State) -> dict[str, Any]:
         f"run={run_count}/{max_runs} "
         f"run_id={run_id} "
         f"doc_type={doc_type} "
+        f"validation_profile_doc_type={validation_profile_doc_type} "
         f"ie_profile={ie_profile} "
         f"checkpoint={current_checkpoint} "
         f"decision_source={decision_source} "
+        f"rerun_policy={rerun_policy} "
         f"llm_called={llm_called} "
         f"would_rerun={validator_would_rerun} "
         f"rerun_triggered={rerun_triggered} "
+        f"rerun_trigger_source={rerun_trigger_source} "
         f"requested_checkpoint={requested_checkpoint} "
         f"rerun_blocked_reason={rerun_blocked_reason}"
     )
@@ -299,6 +389,8 @@ def validator_node(state: State) -> dict[str, Any]:
     validation_payload = {
         "doc_id": document_id,
         "doc_type": doc_type,
+        "validation_profile_doc_type": validation_profile_doc_type,
+        "validation_profile_source": validation_profile_source,
         "ie_profile": ie_profile,
         "run_id": run_id,
         "checkpoint": current_checkpoint,
@@ -307,8 +399,12 @@ def validator_node(state: State) -> dict[str, Any]:
         "verdict": verdict,
         "rule_verdict": rule_verdict,
         "decision_source": decision_source,
+        "rerun_policy": rerun_policy,
+        "rerun_trigger_source": rerun_trigger_source,
+        "rerun_forced_by_experiment": rerun_forced_by_experiment,
         "validator_would_rerun": validator_would_rerun,
         "rerun_triggered": rerun_triggered,
+        "rerun_triggered_by_validator": validator_triggered_rerun,
         "rerun_checkpoint": requested_checkpoint,
         "rerun_blocked_reason": rerun_blocked_reason,
     }

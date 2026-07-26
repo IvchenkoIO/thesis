@@ -8,7 +8,7 @@ from PIL import Image, ImageOps
 from invoice_agent.helper.ocr.geometry import BBox, bbox_to_geometry, geometry_to_bbox
 
 
-def dpi_to_pdfium_scale(dpi: int) -> float:
+def dpi_to_pdfium_scale(dpi: int):
     if dpi <= 0:
         return 1.0
     return max(1.0, float(dpi) / 72.0)
@@ -19,7 +19,7 @@ def find_nonzero_sequence(
     stop_at: Optional[int],
     min_consecutive_nonzero: int,
     from_start: bool,
-) -> Optional[int]:
+):
     if not from_start:
         pos_from_right = find_nonzero_sequence(np.flip(sequence), stop_at, min_consecutive_nonzero, True)
         if pos_from_right is None:
@@ -42,7 +42,7 @@ def foreground_text_bbox(
     min_line_height_margin: int = 10,
     min_char_width_inside: int = 2,
     min_line_height_inside: int = 5,
-) -> Optional[BBox]:
+):
     width = int(foreground_mask.shape[1])
     height = int(foreground_mask.shape[0])
     left: Optional[int] = 0
@@ -80,7 +80,7 @@ def foreground_text_bbox(
     return BBox(left=float(left), top=float(top), right=float(right), bottom=float(bottom))
 
 
-def snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image) -> BBox:
+def snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image):
     import cv2
 
     scaled = bbox_rel.to_absolute(page_image.width, page_image.height)
@@ -112,7 +112,7 @@ def snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image) -> BBox:
     return snapped_page
 
 
-def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Image.Image]) -> None:
+def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Image.Image]):
     pages = export.get("pages", [])
     if len(pages) != len(rendered_pages):
         raise ValueError(f"export pages ({len(pages)}) != rendered pages ({len(rendered_pages)})")

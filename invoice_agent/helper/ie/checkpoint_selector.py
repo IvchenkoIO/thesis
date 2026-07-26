@@ -4,13 +4,16 @@ from pathlib import Path
 from typing import Any, List, Tuple
 
 from invoice_agent.graph.state import State
-from invoice_agent.helper.ie.document_routing import IE_PROFILE_UNKNOWN, resolve_state_ie_profile
+from invoice_agent.helper.ie.document_routing import (
+    IE_PROFILE_DOCILE,
+    resolve_state_ie_profile,
+)
 
 
 SUPPORTED_BACKENDS = {"layoutlmv3", "roberta"}
 
 
-def infer_ie_backend(checkpoint: str) -> str:
+def infer_ie_backend(checkpoint: str):
     s = str(checkpoint or "").lower()
     if "roberta" in s:
         return "roberta"
@@ -22,11 +25,7 @@ def infer_ie_backend(checkpoint: str) -> str:
     )
 
 
-def checkpoint_name(checkpoint: Any) -> str:
-    """
-    Return a stable checkpoint identifier suitable for UI/storage keys.
-    Works for absolute/relative paths and HF-style refs.
-    """
+def checkpoint_name(checkpoint: Any):
     s = str(checkpoint or "").strip()
     if not s:
         return "unknown"
@@ -36,17 +35,7 @@ def checkpoint_name(checkpoint: Any) -> str:
     return name or "unknown"
 
 
-def resolve_checkpoint_ref(ref: str) -> str:
-    """
-    Resolve relative local checkpoint paths.
-
-    Search order:
-      1. as given
-      2. relative to project root
-      3. relative to invoice_agent package root
-
-    If nothing exists, keep the original string so HF ids still work.
-    """
+def resolve_checkpoint_ref(ref: str):
     s = str(ref).strip()
     if not s:
         return s
@@ -77,8 +66,8 @@ def resolve_checkpoint_ref(ref: str) -> str:
     return s
 
 
-def normalize_checkpoint_list(value: Any) -> List[str]:
-    """Normalize checkpoint config to a deduped list of resolved checkpoint refs."""
+def normalize_checkpoint_list(value: Any):
+    #Normalize checkpoint config to a deduped list of resolved checkpoint refs
     if value is None:
         return []
 
@@ -104,20 +93,10 @@ def normalize_checkpoint_list(value: Any) -> List[str]:
     return out
 
 
-def get_profile_configs(state: State) -> tuple[str, List[str], List[str]]:
-    """
-    Resolve IE checkpoints from state['ie_profile'].
-
-    Important behavior:
-    - no silent 'default' fallback
-    - unknown documents are blocked before model execution
-    """
-    ie_profile = resolve_state_ie_profile(state)
-    if ie_profile == IE_PROFILE_UNKNOWN:
-        raise ValueError(
-            "Unknown or unsupported document type: IE checkpoint selection is blocked. "
-            f"doc_type={state.get('doc_type')!r}, ie_profile={state.get('ie_profile')!r}"
-        )
+def get_profile_configs(state: State):
+    resolved_profile = resolve_state_ie_profile(state)
+    forced_from_profile = None if resolved_profile == IE_PROFILE_DOCILE else resolved_profile
+    ie_profile = IE_PROFILE_DOCILE
 
     main_by_profile = state.get("ie_main_checkpoints") or {}
     backup_by_profile = state.get("ie_backup_checkpoints") or {}
@@ -135,10 +114,16 @@ def get_profile_configs(state: State) -> tuple[str, List[str], List[str]]:
 
     main_checkpoint = main_candidates[0]
     backup_candidates = [ckpt for ckpt in backup_candidates if ckpt != main_checkpoint]
-    return ie_profile, [main_checkpoint], backup_candidates
+    return ie_profile, [main_checkpoint], backup_candidates, forced_from_profile
 
 
-def _match_choice(choice: Any, candidates: List[str]) -> str | None:
+def source_prefix_func(base: str, forced_from_profile: str | None):
+    if forced_from_profile is None:
+        return base
+    return f"{base}_forced_docile_from_{forced_from_profile}"
+
+
+def match_choice(choice: Any, candidates: List[str]):
     if choice is None:
         return None
 
@@ -156,19 +141,8 @@ def _match_choice(choice: Any, candidates: List[str]) -> str | None:
     return None
 
 
-def select_checkpoint(state: State) -> Tuple[str, List[str], List[str], str]:
-    """
-    Returns:
-      selected_checkpoint,
-      all_candidate_checkpoints,
-      available_backup_checkpoints,
-      checkpoint_source
-
-    Flow:
-      - First run uses the first main checkpoint for the current ie_profile.
-      - Rerun requires state['ie_used_checkpoint'] selected by validator / LLM.
-    """
-    ie_profile, main_candidates, backup_candidates = get_profile_configs(state)
+def select_checkpoint(state: State):
+    ie_profile, main_candidates, backup_candidates, forced_from_profile = get_profile_configs(state)
     selected_main = main_candidates[0]
 
     all_candidates: List[str] = []
@@ -178,10 +152,11 @@ def select_checkpoint(state: State) -> Tuple[str, List[str], List[str], str]:
 
     rerun = bool(state.get("ie_rerun", False))
     if not rerun:
-        return selected_main, all_candidates, backup_candidates, f"main:{ie_profile}"
+        source_prefix = source_prefix_func("main", forced_from_profile)
+        return selected_main, all_candidates, backup_candidates, f"{source_prefix}:{ie_profile}"
 
     requested = state.get("ie_rerun_checkpoint")
-    chosen = _match_choice(requested, all_candidates)
+    chosen = match_choice(requested, all_candidates)
     if chosen is None:
         raise ValueError(
             "state['ie_rerun'] is True, but requested checkpoint does not match a configured candidate. "
@@ -189,4 +164,5 @@ def select_checkpoint(state: State) -> Tuple[str, List[str], List[str], str]:
         )
 
     available_backups = [ckpt for ckpt in backup_candidates if ckpt != chosen]
-    return chosen, all_candidates, available_backups, f"rerun_override:{ie_profile}"
+    source_prefix = source_prefix_func("rerun_override", forced_from_profile)
+    return chosen, all_candidates, available_backups, f"{source_prefix}:{ie_profile}"

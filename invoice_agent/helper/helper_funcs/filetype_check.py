@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Optional
 import filetype
 
-def _mime_from_name(filename: str | None) -> Optional[str]:
+def mime_from_name(filename: str | None):
     if not filename:
         return None
     name = filename.lower()
@@ -23,10 +23,10 @@ def _mime_from_name(filename: str | None) -> Optional[str]:
     return None
 
 
-def filetype_check(filepath: str | None = None, file_bytes: bytes | None = None, filename: str | None = None) -> Optional[str]:
+def filetype_check(filepath: str | None = None, file_bytes: bytes | None = None, filename: str | None = None):
     if file_bytes is not None:
         kind = filetype.guess(file_bytes)
-        return kind.mime if kind else _mime_from_name(filename)
+        return kind.mime if kind else mime_from_name(filename)
 
     if filepath is None:
         raise ValueError("Provide either filepath or file_bytes")
@@ -34,4 +34,4 @@ def filetype_check(filepath: str | None = None, file_bytes: bytes | None = None,
     kind = filetype.guess(filepath)
     if kind:
         return kind.mime
-    return _mime_from_name(filename or Path(filepath).name)
+    return mime_from_name(filename or Path(filepath).name)

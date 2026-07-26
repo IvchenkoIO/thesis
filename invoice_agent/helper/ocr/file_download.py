@@ -3,7 +3,7 @@ from typing import Any
 from doctr.io import DocumentFile
 import io
 
-def load_document_for_ocr(file_bytes: bytes, mime: str, render_kwargs: dict[str, Any]) -> tuple[DocumentFile, str]:
+def load_document_for_ocr(file_bytes: bytes, mime: str, render_kwargs: dict[str, Any]):
     if mime == "application/pdf":
         return DocumentFile.from_pdf(file_bytes, **render_kwargs), "pdf"
 

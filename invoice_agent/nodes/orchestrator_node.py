@@ -18,20 +18,15 @@ from invoice_agent.helper.orchestrator.doc_type_summary import build_summary
 import invoice_agent.model.llm as helper_llm
 
 
-def _env_bool(name: str, default: bool = False) -> bool:
+def env_bool(name: str, default: bool = False):
     raw = os.getenv(name)
     if raw is None:
         return default
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _parse_classifier_json(raw_text: Any) -> dict[str, Any]:
-    """
-    Parse the classifier response.
+def parse_classifier_json(raw_text: Any):
 
-    The prompt asks for strict minified JSON. This helper still tolerates accidental
-    whitespace and code fences because LLM responses sometimes drift in practice.
-    """
     text = str(raw_text or "").strip()
     if not text:
         raise ValueError("Classifier returned an empty response")
@@ -50,15 +45,8 @@ def _parse_classifier_json(raw_text: Any) -> dict[str, Any]:
     return payload
 
 
-def _load_first_page_context(state: State) -> tuple[str, list[str] | None, dict[str, Any] | None, str | None]:
-    """
-    Return:
-      first_page_image_key,
-      page_ocr_keys,
-      optional OCR summary,
-      first_page_ocr_key
-    """
-    include_summary = _env_bool("DOC_TYPE_INCLUDE_OCR_SUMMARY", False)
+def load_first_page_context(state: State):
+    include_summary = env_bool("DOC_TYPE_INCLUDE_OCR_SUMMARY", False)
 
     page_image_keys = state.get("ocr_page_image_keys")
     page_ocr_keys = state.get("ocr_page_keys")
@@ -85,12 +73,12 @@ def _load_first_page_context(state: State) -> tuple[str, list[str] | None, dict[
     return first_page_img_key, page_ocr_keys, summary, first_page_ocr_key
 
 
-def orchestrator_node(state: State) -> Dict[str, Any]:
-    print("\n\n\n\n\n")
-    print("=========================")
-    print("INVOICE AGENT - ORCHESTRATOR NODE")
+def orchestrator_node(state: State):
+    #print("\n\n\n\n\n")
+    #print("=========================")
+    #print("INVOICE AGENT - ORCHESTRATOR NODE")
 
-    first_page_img_key, _page_ocr_keys, summary, first_page_ocr_key = _load_first_page_context(state)
+    first_page_img_key, _page_ocr_keys, summary, first_page_ocr_key = load_first_page_context(state)
     prompt_text = (
         prompts.doc_type_classifier_page_plus_summary
         if summary is not None
@@ -114,7 +102,7 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     try:
         llm = helper_llm.get_llm()
         raw_response = llm.invoke(messages).text
-        raw_payload = _parse_classifier_json(raw_response)
+        raw_payload = parse_classifier_json(raw_response)
         classified = normalize_classifier_payload(raw_payload)
     except Exception as exc:
         llm_error = str(exc)

@@ -18,11 +18,11 @@ _XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetm
 _INVALID_SHEET_CHARS = set("[]:*?/\\")
 
 
-def _excel_key(document_id: str, run_id: str) -> str:
+def excel_key_func(document_id: str, run_id: str):
     return f"documents/{document_id}/runs/{run_id}/final/result.xlsx"
 
 
-def _sheet_name(name: str, used: set[str]) -> str:
+def sheet_name(name: str, used: set[str]):
     base = "".join("_" if c in _INVALID_SHEET_CHARS else c for c in (name or "Sheet"))
     base = (base.strip() or "Sheet")[:31]
     candidate = base
@@ -37,7 +37,7 @@ def _sheet_name(name: str, used: set[str]) -> str:
     return candidate
 
 
-def _excel_value(value: Any) -> Any:
+def excel_value(value: Any):
     if value is None or isinstance(value, (str, int, bool)):
         return value
     if isinstance(value, float):
@@ -47,25 +47,25 @@ def _excel_value(value: Any) -> Any:
     return str(value)
 
 
-def _field_value(payload: Any) -> Any:
+def field_value(payload: Any):
     if not isinstance(payload, dict):
         return payload
     value = payload.get("value")
     return payload.get("text") if value is None else value
 
 
-def _metadata_rows(final_result: dict[str, Any]) -> list[list[Any]]:
+def metadata_rows(final_result: dict[str, Any]):
     keys = ["document_id", "run_id", "document_type", "variant", "generated_at"]
     return [["key", "value"], *[[key, final_result.get(key)] for key in keys]]
 
 
-def _summary_rows(final_result: dict[str, Any]) -> list[list[Any]]:
+def summary_rows(final_result: dict[str, Any]):
     rows: list[list[Any]] = [["field", "value"]]
     fields = final_result.get("fields")
 
     if isinstance(fields, dict) and fields:
         for name in sorted(fields):
-            value = _field_value(fields[name])
+            value = field_value(fields[name])
             rows.append([name, "" if value is None else value])
         return rows
 
@@ -77,7 +77,7 @@ def _summary_rows(final_result: dict[str, Any]) -> list[list[Any]]:
     return rows
 
 
-def _details_rows(final_result: dict[str, Any]) -> list[list[Any]]:
+def details_rows(final_result: dict[str, Any]):
     rows: list[list[Any]] = [["field", "value", "score", "page_index"]]
     fields = final_result.get("fields")
 
@@ -87,13 +87,13 @@ def _details_rows(final_result: dict[str, Any]) -> list[list[Any]]:
     for name in sorted(fields):
         payload = fields[name]
         if isinstance(payload, dict):
-            rows.append([name, _field_value(payload), payload.get("score"), payload.get("page_index")])
+            rows.append([name, field_value(payload), payload.get("score"), payload.get("page_index")])
         else:
             rows.append([name, payload, None, None])
     return rows
 
 
-def _line_item_rows(final_result: dict[str, Any]) -> list[list[Any]]:
+def line_item_rows(final_result: dict[str, Any]):
     line_items = final_result.get("line_items")
     if not isinstance(line_items, list) or not line_items:
         return [["line_items"], ["(none)"]]
@@ -117,12 +117,12 @@ def _line_item_rows(final_result: dict[str, Any]) -> list[list[Any]]:
     return rows
 
 
-def _raw_json_rows(final_result: dict[str, Any]) -> list[list[Any]]:
+def raw_json_rows(final_result: dict[str, Any]):
     raw = json.dumps(final_result, ensure_ascii=False, indent=2)
     return [["raw_json"], *[[line] for line in raw.splitlines()]]
 
 
-def _style_sheet(ws) -> None:
+def style_sheet(ws) :
     for cell in ws[1]:
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
@@ -137,27 +137,27 @@ def _style_sheet(ws) -> None:
         ws.column_dimensions[letter].width = min(max(width + 2, 12), 60)
 
 
-def _add_sheet(wb: Workbook, title: str, rows: list[list[Any]], used_names: set[str]) -> None:
-    ws = wb.create_sheet(_sheet_name(title, used_names))
+def add_sheet(wb: Workbook, title: str, rows: list[list[Any]], used_names: set[str]) :
+    ws = wb.create_sheet(sheet_name(title, used_names))
     for row in rows or [[""]]:
-        ws.append([_excel_value(value) for value in row])
-    _style_sheet(ws)
+        ws.append([excel_value(value) for value in row])
+    style_sheet(ws)
 
 
-def _build_xlsx_bytes(sheets: list[tuple[str, list[list[Any]]]]) -> bytes:
+def build_xlsx_bytes(sheets: list[tuple[str, list[list[Any]]]]) :
     wb = Workbook()
     wb.remove(wb.active)
 
     used_names: set[str] = set()
     for title, rows in sheets or [("Summary", [["No data"]])]:
-        _add_sheet(wb, title, rows, used_names)
+        add_sheet(wb, title, rows, used_names)
 
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
 
 
-def _document_and_run_id(state: State, final_result: dict[str, Any]) -> tuple[str, str]:
+def document_and_run_id(state: State, final_result: dict[str, Any]) :
     document_id = str(final_result.get("document_id") or state.get("file_doc_id") or "").strip()
     run_id = str(final_result.get("run_id") or state.get("run_id") or "").strip()
     if not document_id or not run_id:
@@ -165,7 +165,7 @@ def _document_and_run_id(state: State, final_result: dict[str, Any]) -> tuple[st
     return document_id, run_id
 
 
-def export_node(state: State) -> Dict[str, Any]:
+def export_node(state: State):
     final_result = state.get("final_result")
     if not isinstance(final_result, dict):
         raise ValueError("export_node requires state['final_result'] as dict")
@@ -174,16 +174,16 @@ def export_node(state: State) -> Dict[str, Any]:
     print(json.dumps(final_result, ensure_ascii=False, indent=2, default=str))
     print("=== END EXPORT NODE final_result ===\n")
 
-    document_id, run_id = _document_and_run_id(state, final_result)
-    excel_key = _excel_key(document_id, run_id)
+    document_id, run_id = document_and_run_id(state, final_result)
+    excel_key = excel_key_func(document_id, run_id)
 
-    xlsx_bytes = _build_xlsx_bytes(
+    xlsx_bytes = build_xlsx_bytes(
         [
-            ("Summary", _summary_rows(final_result)),
-            ("Line Items", _line_item_rows(final_result)),
-            ("Details", _details_rows(final_result)),
-            ("Metadata", _metadata_rows(final_result)),
-            ("Raw JSON", _raw_json_rows(final_result)),
+            ("Summary", summary_rows(final_result)),
+            ("Line Items", line_item_rows(final_result)),
+            ("Details", details_rows(final_result)),
+            ("Metadata", metadata_rows(final_result)),
+            ("Raw JSON", raw_json_rows(final_result)),
         ]
     )
 

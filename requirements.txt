@@ -1,0 +1,26 @@
+# Direct runtime dependencies for this project.
+Flask
+Werkzeug
+filetype
+langchain-openai
+langgraph
+langgraph-checkpoint-sqlite
+langsmith
+minio
+numpy
+opencv-python
+openpyxl
+pdf2image
+pillow
+psycopg2-binary
+pymongo
+PyMuPDF
+python-doctr
+python-dotenv
+SQLAlchemy
+torch
+transformers
+typing-extensions
+
+# Used by invoice_agent/helper/docile/__init__.py.
+docile-benchmark

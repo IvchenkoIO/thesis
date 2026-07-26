@@ -22,8 +22,14 @@ __pycache__/
 *.pem
 
 # Model checkpoints / fine-tuning artifacts
-checkpoints/
-**/checkpoints/
+checkpoints/**
+**/checkpoints/**
+!invoice_agent/checkpoints/
+!invoice_agent/checkpoints/.gitkeep
+!invoice_agent/checkpoints/layoutlmv3_docile_ours/
+!invoice_agent/checkpoints/layoutlmv3_docile_ours/.gitkeep
+!invoice_agent/checkpoints/layoutlmv3_docile_large_ours/
+!invoice_agent/checkpoints/layoutlmv3_docile_large_ours/.gitkeep
 models/
 **/models/
 *.pt

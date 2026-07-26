@@ -8,7 +8,7 @@ class JsonParseError(RuntimeError):
     pass
 
 
-def parse_minified_json(text: str) -> dict[str, Any]:
+def parse_minified_json(text: str):
     raw = text.strip()
     if not raw:
         raise JsonParseError("Empty LLM response")

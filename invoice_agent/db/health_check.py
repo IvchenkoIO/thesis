@@ -7,10 +7,7 @@ from invoice_agent.db.postgres.session import engine
 from invoice_agent.db.minio.minio_client import minio_client, MINIO_BUCKET
 
 
-def ping_postgres() -> bool:
-    """
-    Checks whether Postgres is reachable.
-    """
+def ping_postgres():
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
@@ -20,10 +17,7 @@ def ping_postgres() -> bool:
         return False
 
 
-def ping_minio() -> bool:
-    """
-    Checks whether MinIO is reachable and whether the configured bucket exists.
-    """
+def ping_minio():
     try:
         exists = minio_client.bucket_exists(MINIO_BUCKET)
         if not exists:
@@ -35,13 +29,7 @@ def ping_minio() -> bool:
         return False
 
 
-def bootstrap() -> None:
-    """
-    Minimal startup bootstrap:
-    1. Ping Postgres
-    2. Create tables if needed
-    3. Ping MinIO and confirm bucket exists
-    """
+def bootstrap():
     if not ping_postgres():
         raise RuntimeError("Postgres is not reachable.")
 

@@ -1,0 +1,173 @@
+{
+  "credit_note": {
+    "common_header_fields": [
+      "amount_total_gross",
+      "customer_billing_name",
+      "date_issue",
+      "amount_due",
+      "currency_code_amount_due",
+      "customer_billing_address",
+      "document_id",
+      "order_id",
+      "vendor_address",
+      "vendor_name"
+    ],
+    "common_line_item_fields": [
+      "line_item_description",
+      "line_item_amount_gross"
+    ]
+  },
+  "debit_note": {
+    "common_header_fields": [
+      "customer_billing_address",
+      "customer_billing_name",
+      "date_issue",
+      "document_id",
+      "vendor_address",
+      "amount_total_gross",
+      "currency_code_amount_due",
+      "vendor_name",
+      "amount_due"
+    ],
+    "common_line_item_fields": [
+      "line_item_amount_gross",
+      "line_item_description"
+    ]
+  },
+  "order": {
+    "common_header_fields": [
+      "customer_billing_name",
+      "amount_total_gross",
+      "amount_due",
+      "vendor_name",
+      "date_issue",
+      "currency_code_amount_due",
+      "document_id",
+      "customer_billing_address",
+      "vendor_address"
+    ],
+    "common_line_item_fields": [
+      "line_item_quantity",
+      "line_item_unit_price_gross",
+      "line_item_amount_gross",
+      "line_item_date",
+      "line_item_position",
+      "line_item_date__2",
+      "line_item_description"
+    ]
+  },
+  "proforma": {
+    "common_header_fields": [
+      "customer_billing_address",
+      "customer_billing_name",
+      "vendor_address",
+      "amount_due",
+      "amount_total_gross",
+      "vendor_name",
+      "currency_code_amount_due",
+      "date_issue",
+      "document_id"
+    ],
+    "common_line_item_fields": [
+      "line_item_description",
+      "line_item_quantity",
+      "line_item_unit_price_net"
+    ]
+  },
+  "purchase_order": {
+    "common_header_fields": [
+      "vendor_name",
+      "customer_billing_name",
+      "customer_billing_address",
+      "date_issue",
+      "amount_total_gross",
+      "amount_due",
+      "vendor_address",
+      "document_id",
+      "currency_code_amount_due"
+    ],
+    "common_line_item_fields": [
+      "line_item_description",
+      "line_item_amount_gross",
+      "line_item_quantity",
+      "line_item_unit_price_gross"
+    ]
+  },
+  "receipt": {
+    "common_header_fields": [
+      "amount_due",
+      "amount_total_gross",
+      "vendor_name",
+      "vendor_address",
+      "customer_billing_name",
+      "currency_code_amount_due",
+      "customer_billing_address",
+      "date_issue"
+    ],
+    "common_line_item_fields": [
+      "line_item_description",
+      "line_item_code",
+      "line_item_quantity"
+    ]
+  },
+  "sales_order": {
+    "common_header_fields": [
+      "amount_total_gross",
+      "amount_due",
+      "customer_billing_name",
+      "customer_billing_address",
+      "document_id",
+      "vendor_name",
+      "currency_code_amount_due"
+    ],
+    "common_line_item_fields": [
+      "line_item_date",
+      "line_item_date__2",
+      "line_item_position",
+      "line_item_quantity",
+      "line_item_amount_gross",
+      "line_item_unit_price_gross"
+    ]
+  },
+  "tax_invoice": {
+    "common_header_fields": [
+      "customer_billing_name",
+      "amount_due",
+      "date_issue",
+      "amount_total_gross",
+      "vendor_address",
+      "document_id",
+      "customer_billing_address",
+      "vendor_name",
+      "currency_code_amount_due"
+    ],
+    "common_line_item_fields": [
+      "line_item_description",
+      "line_item_amount_gross",
+      "line_item_quantity",
+      "line_item_date",
+      "line_item_unit_price_gross"
+    ]
+  },
+  "utility_bill": {
+    "common_header_fields": [
+      "amount_due",
+      "amount_total_gross",
+      "customer_billing_address",
+      "customer_billing_name",
+      "date_issue",
+      "document_id",
+      "vendor_address",
+      "customer_other_name",
+      "date_due",
+      "customer_id",
+      "vendor_name"
+    ],
+    "common_line_item_fields": [
+      "line_item_date",
+      "line_item_description",
+      "line_item_amount_net",
+      "line_item_quantity"
+    ]
+  }
+}

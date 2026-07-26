@@ -16,19 +16,19 @@ class WordTok:
     conf: Optional[float] = None
 
     @property
-    def x0(self) -> float:
+    def x0(self):
         return self.bbox_rel.left
 
     @property
-    def y0(self) -> float:
+    def y0(self):
         return self.bbox_rel.top
 
     @property
-    def yc(self) -> float:
+    def yc(self):
         return self.bbox_rel.yc
 
     @property
-    def h(self) -> float:
+    def h(self):
         return self.bbox_rel.h
 
 
@@ -39,7 +39,7 @@ class Line:
     top: float
     bottom: float
 
-    def add(self, w: WordTok) -> None:
+    def add(self, w: WordTok):
         self.words.append(w)
         n = len(self.words)
         self.yc = (self.yc * (n - 1) + w.yc) / n
@@ -47,11 +47,11 @@ class Line:
         self.bottom = max(self.bottom, w.bbox_rel.bottom)
 
     @property
-    def height(self) -> float:
+    def height(self):
         return max(0.0, self.bottom - self.top)
 
 
-def extract_page_words(page: Dict[str, Any], *, snapped: bool) -> List[WordTok]:
+def extract_page_words(page: Dict[str, Any], *, snapped: bool):
     out: List[WordTok] = []
     for block in page.get("blocks", []):
         for line in block.get("lines", []):
@@ -88,7 +88,7 @@ def cluster_words_into_lines(
     *,
     y_tol_ratio: float = 0.6,
     min_y_tol: float = 0.002,
-) -> List[Line]:
+):
     if not words:
         return []
 
@@ -121,7 +121,7 @@ def split_lines_into_blocks(
     *,
     block_gap_ratio: float = 2.5,
     min_block_gap: float = 0.01,
-) -> List[List[Line]]:
+):
     if not lines:
         return []
 
@@ -153,7 +153,7 @@ def normalize_export_reading_order_inplace(
     rebuild_blocks: bool,
     block_gap_ratio: float,
     min_block_gap: float,
-) -> None:
+):
     for page in export.get("pages", []):
         all_words = extract_page_words(page, snapped=snapped)
         lines = cluster_words_into_lines(all_words, y_tol_ratio=y_tol_ratio, min_y_tol=min_y_tol)

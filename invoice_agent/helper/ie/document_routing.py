@@ -42,8 +42,7 @@ _FILETYPE_ALIASES = {
 }
 
 
-def normalize_doc_type(value: Any) -> str:
-    """Normalize raw classifier filetype/doc_type values to stable internal names."""
+def normalize_doc_type(value: Any):
     s = str(value or "").strip().lower()
     if not s:
         return "unknown"
@@ -51,8 +50,7 @@ def normalize_doc_type(value: Any) -> str:
     return _FILETYPE_ALIASES.get(s, s)
 
 
-def normalize_ie_profile(value: Any) -> str:
-    """Normalize an IE routing profile name."""
+def normalize_ie_profile(value: Any):
     s = str(value or "").strip().lower()
     if not s:
         return IE_PROFILE_UNKNOWN
@@ -60,14 +58,7 @@ def normalize_ie_profile(value: Any) -> str:
     return s if s in SUPPORTED_IE_PROFILES else IE_PROFILE_UNKNOWN
 
 
-def resolve_ie_profile(filetype: Any) -> str:
-    """
-    Map document type to the extraction model profile.
-
-    - receipt            -> receipt_sroie
-    - DocILE-like docs   -> docile_layoutlmv3
-    - unknown/unsupported -> unknown
-    """
+def resolve_ie_profile(filetype: Any):
     doc_type = normalize_doc_type(filetype)
     if doc_type in RECEIPT_FILETYPES:
         return IE_PROFILE_RECEIPT
@@ -76,19 +67,7 @@ def resolve_ie_profile(filetype: Any) -> str:
     return IE_PROFILE_UNKNOWN
 
 
-def normalize_classifier_payload(payload: Mapping[str, Any] | None) -> dict[str, Any]:
-    """
-    Normalize the LLM classifier JSON before it is written into LangGraph state.
-
-    Expected raw schema:
-      {
-        "valid": true|false,
-        "filetype": "...",
-        "ie_profile": "...",  # optional, derived if absent
-        "confidence": 0.0,
-        "reason": "..."
-      }
-    """
+def normalize_classifier_payload(payload: Mapping[str, Any] | None):
     payload = payload or {}
 
     filetype = normalize_doc_type(payload.get("filetype") or payload.get("doc_type"))
@@ -121,13 +100,7 @@ def normalize_classifier_payload(payload: Mapping[str, Any] | None) -> dict[str,
     }
 
 
-def resolve_state_ie_profile(state: Mapping[str, Any]) -> str:
-    """
-    Resolve IE profile from graph state.
-
-    Preferred source is state['ie_profile']. If older code has only state['doc_type'],
-    derive the profile from doc_type. Unknown stays unknown and must be blocked by callers.
-    """
+def resolve_state_ie_profile(state: Mapping[str, Any]):
     explicit = normalize_ie_profile(state.get("ie_profile"))
     if explicit != IE_PROFILE_UNKNOWN:
         return explicit

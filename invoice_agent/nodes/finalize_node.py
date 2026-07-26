@@ -10,15 +10,15 @@ from invoice_agent.graph.trace import trace
 from invoice_agent.helper.ie.postprocess import is_line_item_label
 
 
-def _now_iso() -> str:
+def now_iso() :
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def _final_json_key(document_id: str, run_id: str) -> str:
+def final_json_key_func(document_id: str, run_id: str):
     return f"documents/{document_id}/runs/{run_id}/final/result.json"
 
 
-def _load_ie_payload(state: State) -> dict[str, Any]:
+def load_ie_payload(state: State) :
     ie_export_key = state.get("ie_export_key")
     if not ie_export_key:
         raise KeyError("finalize_node requires state['ie_export_key']")
@@ -30,7 +30,7 @@ def _load_ie_payload(state: State) -> dict[str, Any]:
     return payload
 
 
-def _variant_from_state(state: State) -> str:
+def variant_from_state(state: State):
     if state.get("variant"):
         return str(state["variant"])
 
@@ -49,7 +49,7 @@ def _variant_from_state(state: State) -> str:
     return "unknown"
 
 
-def _normalize_fields(raw_fields: Any) -> dict[str, dict[str, Any]]:
+def normalize_fields(raw_fields: Any):
     if not isinstance(raw_fields, dict):
         return {}
 
@@ -80,7 +80,7 @@ def _normalize_fields(raw_fields: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _normalize_line_items(raw_line_items: Any) -> list[dict[str, Any]]:
+def normalize_line_items(raw_line_items: Any):
     if not isinstance(raw_line_items, list):
         return []
 
@@ -107,11 +107,7 @@ def _normalize_line_items(raw_line_items: Any) -> list[dict[str, Any]]:
     return out
 
 
-def _fields_from_predictions(raw_predictions: Any) -> dict[str, dict[str, Any]]:
-    """
-    Fallback if IE payload has no resolved 'fields'.
-    Keeps the highest-score non-line-item prediction per label.
-    """
+def fields_from_predictions(raw_predictions: Any):
     if not isinstance(raw_predictions, list):
         return {}
 
@@ -150,7 +146,7 @@ def _fields_from_predictions(raw_predictions: Any) -> dict[str, dict[str, Any]]:
     return best_by_label
 
 
-def finalize_node(state: State) -> Dict[str, Any]:
+def finalize_node(state: State):
     document_id = str(
         state.get("file_doc_id")
         or state.get("document_id")
@@ -175,7 +171,7 @@ def finalize_node(state: State) -> Dict[str, Any]:
     if not run_id:
         raise KeyError("finalize_node could not determine run_id")
 
-    ie_payload = _load_ie_payload(state)
+    ie_payload = load_ie_payload(state)
 
     verdict = (
         validation_payload.get("verdict")
@@ -189,15 +185,19 @@ def finalize_node(state: State) -> Dict[str, Any]:
         or "unknown"
     ).lower()
 
-    fields = _normalize_fields(ie_payload.get("fields"))
+    fields = normalize_fields(ie_payload.get("fields"))
     if not fields:
-        fields = _fields_from_predictions(ie_payload.get("predictions"))
+        fields = fields_from_predictions(ie_payload.get("predictions"))
 
-    line_items = _normalize_line_items(ie_payload.get("line_items"))
+    line_items = normalize_line_items(ie_payload.get("line_items"))
+
+    rerun_ie_key = state.get("rerun_ie_key")
+    had_rerun = bool(rerun_ie_key)
 
     rerun_triggered = bool(
         validation_payload.get("rerun_triggered")
         or state.get("rerun_triggered")
+        or had_rerun
     )
 
     rerun_checkpoint = (
@@ -205,24 +205,55 @@ def finalize_node(state: State) -> Dict[str, Any]:
         or state.get("rerun_checkpoint")
         or state.get("ie_rerun_checkpoint")
     )
+    if had_rerun and not rerun_checkpoint:
+        rerun_checkpoint = state.get("ie_used_checkpoint")
 
-    final_json_key = _final_json_key(document_id, run_id)
+    rerun_policy = validation_payload.get("rerun_policy")
+    rerun_trigger_source = validation_payload.get("rerun_trigger_source")
+    if had_rerun and not rerun_trigger_source and rerun_policy == "forced_same_checkpoint":
+        rerun_trigger_source = "forced_same_checkpoint"
+    elif (
+        had_rerun
+        and not rerun_trigger_source
+        and rerun_policy == "validator_gated_diff_checkpoint"
+    ):
+        rerun_trigger_source = "validator"
+
+    rerun_forced_by_experiment = bool(
+        validation_payload.get("rerun_forced_by_experiment")
+        or (had_rerun and rerun_policy == "forced_same_checkpoint")
+    )
+    rerun_triggered_by_validator = bool(
+        validation_payload.get("rerun_triggered_by_validator")
+        or (had_rerun and rerun_policy == "validator_gated_diff_checkpoint")
+    )
+
+    final_json_key = final_json_key_func(document_id, run_id)
 
     final_result = {
         "document_id": document_id,
         "run_id": run_id,
         "document_type": doc_type,
-        "variant": _variant_from_state(state),
-        "generated_at": _now_iso(),
+        "variant": variant_from_state(state),
+        "generated_at": now_iso(),
         "fields": fields,
         "line_items": line_items,
         "validation": {
             "rerun_triggered": rerun_triggered,
+            "last_validator_rerun_triggered": bool(
+                validation_payload.get("rerun_triggered")
+                or state.get("rerun_triggered")
+            ),
+            "has_rerun": had_rerun,
             "rerun_checkpoint": rerun_checkpoint,
             "verdict_key": state.get("validation_verdict_key"),
             "index_key": state.get("validation_index_key"),
             "reason": verdict.get("reason"),
             "decision_source": validation_payload.get("decision_source"),
+            "rerun_policy": rerun_policy,
+            "rerun_trigger_source": rerun_trigger_source,
+            "rerun_forced_by_experiment": rerun_forced_by_experiment,
+            "rerun_triggered_by_validator": rerun_triggered_by_validator,
             "rerun_blocked_reason": validation_payload.get("rerun_blocked_reason"),
         },
         "source_artifacts": {
@@ -270,5 +301,5 @@ def finalize_node(state: State) -> Dict[str, Any]:
         #"rerun_ie_key": state.get("ie_export_key") if rerun_triggered else None,
         "initial_ie_key": state.get("initial_ie_key") or state.get("ie_export_key"),
         "validator_key": state.get("validation_verdict_key"),
-        "rerun_ie_key": state.get("rerun_ie_key") if rerun_triggered else None,
+        "rerun_ie_key": rerun_ie_key if rerun_triggered else None,
     }

@@ -13,11 +13,11 @@ from .preprocessing import PreprocessingConfig, coerce_canonical_document
 PairRecord = dict[str, Any]
 
 
-def load_json(path: str | Path) -> dict[str, Any]:
+def load_json(path: str | Path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def load_pairs_manifest(path: str | Path) -> list[PairRecord]:
+def load_pairs_manifest(path: str | Path):
     records: list[PairRecord] = []
     manifest_path = Path(path)
     with manifest_path.open("r", encoding="utf-8") as handle:
@@ -35,7 +35,7 @@ def load_pairs_manifest(path: str | Path) -> list[PairRecord]:
     return records
 
 
-def load_common_fields(path: str | Path, *, doc_type: str | None = None) -> set[str] | None:
+def load_common_fields(path: str | Path, *, doc_type: str | None = None):
     payload = load_json(path)
     if isinstance(payload, list):
         return {str(item) for item in payload}
@@ -55,20 +55,20 @@ def load_common_fields(path: str | Path, *, doc_type: str | None = None) -> set[
     return None
 
 
-def _load_prediction(
+def load_prediction(
     payload: dict[str, Any],
     *,
     config: PreprocessingConfig,
-) -> Any:
+):
     return coerce_canonical_document(payload, config=config)
 
 
-def _load_ground_truth(
+def load_ground_truth(
     payload: dict[str, Any],
     *,
     config: PreprocessingConfig,
     ground_truth_format: str,
-) -> Any:
+):
     if ground_truth_format == "docile_raw":
         return adapt_docile_annotation(payload, config=config)
 
@@ -86,7 +86,7 @@ def evaluate_pairs(
     fuzzy_text_fields: set[str] | None = None,
     fuzzy_threshold: float = 0.95,
     ground_truth_format: str = "auto",
-) -> dict[str, Any]:
+):
     config = PreprocessingConfig(
         fuzzy_text_fields=set(fuzzy_text_fields or set()),
         fuzzy_threshold=float(fuzzy_threshold),
@@ -98,8 +98,8 @@ def evaluate_pairs(
         prediction_payload = load_json(pair["prediction_path"])
         gt_payload = load_json(pair["ground_truth_path"])
 
-        prediction = _load_prediction(prediction_payload, config=config)
-        ground_truth = _load_ground_truth(
+        prediction = load_prediction(prediction_payload, config=config)
+        ground_truth = load_ground_truth(
             gt_payload,
             config=config,
             ground_truth_format=ground_truth_format,
@@ -122,7 +122,7 @@ def evaluate_pairs(
     }
 
 
-def main() -> None:
+def main():
     parser = argparse.ArgumentParser(description="Deterministic evaluator for IE field/value extraction")
     parser.add_argument("--pairs_jsonl", required=True, help="JSONL manifest with doc_id, prediction_path, ground_truth_path")
     parser.add_argument("--output_json", required=True, help="Where to save the evaluation report JSON")

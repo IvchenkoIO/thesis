@@ -17,17 +17,19 @@ from invoice_agent.nodes.wait_node import wait_node
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+import os
+from dotenv import load_dotenv
 
-def ie_rerun(state: State) -> str:
+load_dotenv()
+
+DB_CHECKPOINT_PATH = os.getenv("DB_CHECKPOINT_PATH", "checkpoints.db")
+
+def ie_rerun(state: State):
     # Loop back into IE when validator requested a rerun.
     return "rerun_ie" if bool(state.get("ie_rerun", False)) else "done"
 
 
 def build_test_graph():
-    """
-    Minimal graph to verify:
-    START -> init_state -> dummy_step -> finalize -> END
-    """
     builder = StateGraph(State)
 
     builder.add_node("init_state", init_state)
@@ -64,6 +66,6 @@ def build_test_graph():
     builder.add_edge("save_node", END)
 
     #return builder.compile()
-    conn = sqlite3.connect("checkpoints.db", check_same_thread=False)
+    conn = sqlite3.connect(DB_CHECKPOINT_PATH, check_same_thread=False)
     checkpointer = SqliteSaver(conn)
     return builder.compile(checkpointer=checkpointer)

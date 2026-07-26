@@ -35,7 +35,7 @@ def put_json(
     payload: dict[str, Any],
     metadata: dict[str, str] | None = None,
     indent: int | None = 2,
-) -> str:
+):
     raw = json.dumps(payload, ensure_ascii=False, indent=indent).encode("utf-8")
     return put_bytes(
         object_key=object_key,
@@ -51,7 +51,7 @@ def put_fileobj(
     file_obj: BinaryIO,
     content_type: str,
     metadata: dict[str, str] | None = None,
-) -> str:
+):
     file_obj.seek(0, 2)
     file_size = file_obj.tell()
     file_obj.seek(0)
@@ -67,7 +67,7 @@ def put_fileobj(
     return object_key
 
 
-def get_bytes(*, object_key: str) -> bytes:
+def get_bytes(*, object_key: str):
     response = minio_client.get_object(MINIO_BUCKET, object_key)
     try:
         return response.read()
@@ -76,12 +76,12 @@ def get_bytes(*, object_key: str) -> bytes:
         response.release_conn()
 
 
-def get_json(*, object_key: str) -> dict[str, Any]:
+def get_json(*, object_key: str):
     raw = get_bytes(object_key=object_key)
     return json.loads(raw.decode("utf-8"))
 
 
-def object_exists(*, object_key: str) -> bool:
+def object_exists(*, object_key: str):
     try:
         minio_client.stat_object(MINIO_BUCKET, object_key)
         return True

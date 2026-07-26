@@ -2,8 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from pathlib import Path
 from typing import Any
+
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import invoice_agent.db.minio.minio_store as minio_store
 from invoice_agent.helper.eval.docile_deterministic_eval import (
@@ -16,14 +23,14 @@ from invoice_agent.helper.eval.docile_deterministic_eval import (
 )
 
 
-def safe_get_json(object_key: str) -> Any | None:
+def safe_get_json(object_key: str):
     try:
         return minio_store.get_json(object_key=object_key)
     except Exception:
         return None
 
 
-def load_gt_docs(canonical_gt_dir: Path) -> list[dict[str, Any]]:
+def load_gt_docs(canonical_gt_dir: Path):
     docs: list[dict[str, Any]] = []
     for path in sorted(canonical_gt_dir.glob('*.json')):
         payload = load_json(path)
@@ -32,15 +39,100 @@ def load_gt_docs(canonical_gt_dir: Path) -> list[dict[str, Any]]:
     return docs
 
 
-def build_default_index_key(doc_id: str, index_suffix: str) -> str:
+def checkpoint_from_prediction_key(object_key: str):
+    parts = [part for part in object_key.replace("\\", "/").split("/") if part]
+    try:
+        run_idx = parts.index("runs")
+    except ValueError:
+        return None
+    if len(parts) >= run_idx + 3 and parts[run_idx + 1].startswith("ie_run_"):
+        return parts[run_idx + 2]
+    return None
+
+
+def load_log_run_bundles(log_path: Path, status: str):
+    bundles: dict[str, dict[str, Any]] = {}
+    if not log_path.exists():
+        raise FileNotFoundError(f"--used_log does not exist: {log_path}")
+
+    with log_path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if status and payload.get("status") != status:
+                continue
+
+            doc_id = str(payload.get("doc_id") or "").strip()
+            if not doc_id:
+                continue
+
+            first_key = str(
+                payload.get("first_ie_key")
+                or payload.get("initial_ie_key")
+                or payload.get("ie_export_key")
+                or ""
+            ).strip()
+            final_key = str(
+                payload.get("final_ie_key")
+                or payload.get("rerun_ie_key")
+                or payload.get("ie_export_key")
+                or first_key
+                or ""
+            ).strip()
+            if not first_key and not final_key:
+                continue
+            if not first_key:
+                first_key = final_key
+            if not final_key:
+                final_key = first_key
+
+            runs = [
+                {
+                    "run_id": str(payload.get("first_run_id") or "run_001"),
+                    "checkpoint": checkpoint_from_prediction_key(first_key),
+                    "is_rerun": False,
+                    "created_at": None,
+                    "prediction_key": first_key,
+                }
+            ]
+            if final_key != first_key:
+                runs.append(
+                    {
+                        "run_id": str(payload.get("final_run_id") or "run_002"),
+                        "checkpoint": checkpoint_from_prediction_key(final_key),
+                        "is_rerun": True,
+                        "created_at": None,
+                        "prediction_key": final_key,
+                    }
+                )
+
+            # If a document appears more than once, keep the latest successful row.
+            bundles[doc_id] = {
+                "doc_id": doc_id,
+                "has_index": False,
+                "index_key": None,
+                "source_log_line": line_number,
+                "final_run_id": runs[-1]["run_id"],
+                "runs": runs,
+            }
+
+    return bundles
+
+
+def build_default_index_key(doc_id: str, index_suffix: str):
     return f"documents/{doc_id}/{index_suffix}".strip('/')
 
 
-def build_default_single_key(doc_id: str, single_suffix: str) -> str:
+def build_default_single_key(doc_id: str, single_suffix: str):
     return f"documents/{doc_id}/{single_suffix}".strip('/')
 
 
-def build_default_run_key(doc_id: str, run_id: str, run_suffix_template: str) -> str:
+def build_default_run_key(doc_id: str, run_id: str, run_suffix_template: str):
     suffix = run_suffix_template.format(run_id=run_id)
     return f"documents/{doc_id}/{suffix}".strip('/')
 
@@ -52,7 +144,7 @@ def discover_doc_runs_from_minio(
     index_suffix: str,
     single_suffix: str,
     run_suffix_template: str,
-) -> dict[str, Any]:
+):
     index_key = build_default_index_key(doc_id, index_suffix)
     index_payload = safe_get_json(index_key)
 
@@ -137,12 +229,65 @@ def discover_doc_runs_from_minio(
     }
 
 
+def discover_doc_runs_from_log(
+    doc_id: str,
+    gt_doc_type: str,
+    log_run_bundles: dict[str, dict[str, Any]],
+):
+    log_bundle = log_run_bundles.get(doc_id)
+    if not isinstance(log_bundle, dict):
+        return {
+            "doc_id": doc_id,
+            "has_index": False,
+            "index_key": None,
+            "final_run_id": None,
+            "runs": [],
+        }
+
+    runs: list[dict[str, Any]] = []
+    for run in log_bundle.get("runs", []):
+        if not isinstance(run, dict):
+            continue
+        run_key = str(run.get("prediction_key") or "").strip()
+        if not run_key:
+            continue
+        raw_pred = safe_get_json(run_key)
+        if not isinstance(raw_pred, dict):
+            continue
+
+        pred_doc = normalize_prediction_doc(raw_pred)
+        if not pred_doc.get("doc_id"):
+            pred_doc["doc_id"] = doc_id
+        if pred_doc.get("doc_type") == "unknown":
+            pred_doc["doc_type"] = gt_doc_type
+
+        runs.append(
+            {
+                "run_id": run.get("run_id"),
+                "checkpoint": run.get("checkpoint"),
+                "is_rerun": bool(run.get("is_rerun", False)),
+                "created_at": run.get("created_at"),
+                "prediction_key": run_key,
+                "pred_doc": pred_doc,
+            }
+        )
+
+    return {
+        "doc_id": doc_id,
+        "has_index": False,
+        "index_key": None,
+        "source_log_line": log_bundle.get("source_log_line"),
+        "final_run_id": log_bundle.get("final_run_id"),
+        "runs": runs,
+    }
+
+
 def evaluate_doc_runs(
     gt_doc: dict[str, Any],
     run_bundle: dict[str, Any],
     all_seen_fields_by_type: dict[str, Any],
     common_fields_by_type: dict[str, Any],
-) -> dict[str, Any]:
+):
     doc_id = str(gt_doc.get('doc_id') or '')
     final_run_id = run_bundle.get('final_run_id')
     evaluated_runs: list[dict[str, Any]] = []
@@ -209,7 +354,7 @@ def evaluate_doc_runs(
     }
 
 
-def build_flat_run_results(per_doc_runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def build_flat_run_results(per_doc_runs: list[dict[str, Any]]):
     flat: list[dict[str, Any]] = []
     for doc in per_doc_runs:
         for run in doc['runs']:
@@ -217,7 +362,7 @@ def build_flat_run_results(per_doc_runs: list[dict[str, Any]]) -> list[dict[str,
     return flat
 
 
-def build_doc_view(per_doc_runs: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+def build_doc_view(per_doc_runs: list[dict[str, Any]], key: str):
     return [
         {
             'doc_id': doc['doc_id'],
@@ -231,13 +376,13 @@ def build_doc_view(per_doc_runs: list[dict[str, Any]], key: str) -> list[dict[st
     ]
 
 
-def avg_or_none(values: list[float]) -> float | None:
+def avg_or_none(values: list[float]):
     if not values:
         return None
     return round(sum(values) / len(values), 6)
 
 
-def recount_statuses(per_doc_runs: list[dict[str, Any]], bucket_name: str) -> tuple[int, int, int]:
+def recount_statuses(per_doc_runs: list[dict[str, Any]], bucket_name: str):
     improved = 0
     unchanged = 0
     worsened = 0
@@ -254,7 +399,7 @@ def recount_statuses(per_doc_runs: list[dict[str, Any]], bucket_name: str) -> tu
     return improved, unchanged, worsened
 
 
-def build_rerun_improvement_summary(per_doc_runs: list[dict[str, Any]]) -> dict[str, Any]:
+def build_rerun_improvement_summary(per_doc_runs: list[dict[str, Any]]):
     docs_with_reruns = [doc for doc in per_doc_runs if doc['has_rerun']]
 
     all_correctness_deltas: list[float] = []
@@ -296,7 +441,7 @@ def build_rerun_improvement_summary(per_doc_runs: list[dict[str, Any]]) -> dict[
     }
 
 
-def main() -> None:
+def main():
     parser = argparse.ArgumentParser(description='Evaluate DocILE predictions from MinIO with rerun-aware summaries.')
     parser.add_argument('--canonical_gt_dir', required=True)
     parser.add_argument('--all_seen_fields', required=True)
@@ -305,6 +450,12 @@ def main() -> None:
     parser.add_argument('--index_suffix', default='runs/index.json')
     parser.add_argument('--single_suffix', default='ie/ie.json')
     parser.add_argument('--run_suffix_template', default='runs/{run_id}/extraction/result.json')
+    parser.add_argument(
+        '--used_log',
+        default=None,
+        help='Optional JSONL batch log. When provided, evaluate prediction keys recorded in the log.',
+    )
+    parser.add_argument('--used_status', default='ok')
     args = parser.parse_args()
 
     canonical_gt_dir = Path(args.canonical_gt_dir).resolve()
@@ -313,19 +464,31 @@ def main() -> None:
     gt_docs = load_gt_docs(canonical_gt_dir)
     all_seen_fields_by_type = load_json(args.all_seen_fields)
     common_fields_by_type = load_json(args.common_fields)
+    log_run_bundles = (
+        load_log_run_bundles(Path(args.used_log), args.used_status)
+        if args.used_log
+        else None
+    )
 
     per_doc_runs: list[dict[str, Any]] = []
     for gt_doc in gt_docs:
         doc_id = str(gt_doc.get('doc_id') or '').strip()
         if not doc_id:
             continue
-        run_bundle = discover_doc_runs_from_minio(
-            doc_id,
-            str(gt_doc.get('doc_type') or 'unknown'),
-            index_suffix=args.index_suffix,
-            single_suffix=args.single_suffix,
-            run_suffix_template=args.run_suffix_template,
-        )
+        if log_run_bundles is not None:
+            run_bundle = discover_doc_runs_from_log(
+                doc_id,
+                str(gt_doc.get('doc_type') or 'unknown'),
+                log_run_bundles,
+            )
+        else:
+            run_bundle = discover_doc_runs_from_minio(
+                doc_id,
+                str(gt_doc.get('doc_type') or 'unknown'),
+                index_suffix=args.index_suffix,
+                single_suffix=args.single_suffix,
+                run_suffix_template=args.run_suffix_template,
+            )
         per_doc_runs.append(
             evaluate_doc_runs(
                 gt_doc=gt_doc,
@@ -364,6 +527,9 @@ def main() -> None:
             'index_suffix': args.index_suffix,
             'single_suffix': args.single_suffix,
             'run_suffix_template': args.run_suffix_template,
+            'used_log': str(Path(args.used_log).resolve()) if args.used_log else None,
+            'used_status': args.used_status,
+            'prediction_source': 'used_log' if args.used_log else 'minio_index',
         },
     )
 

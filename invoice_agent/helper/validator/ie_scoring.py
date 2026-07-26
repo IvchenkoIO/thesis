@@ -16,10 +16,10 @@ class DiffResult:
     unchanged: list[str]
 
     @property
-    def net_delta(self) -> int:
+    def net_delta(self):
         return len(self.added) - len(self.removed)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return asdict(self)
 
 
@@ -35,7 +35,7 @@ class ScoreBreakdown:
     line_present_fields: list[str]
     transition_gain: int = 0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self):
         return asdict(self)
 
 
@@ -46,7 +46,7 @@ CURRENCY_CODE_RE = re.compile(r"^[A-Z]{3}$")
 COMMON_EMPTY = {"", "n/a", "na", "none", "null", "unknown", "-", "--"}
 
 
-def normalize_scalar(value: Any) -> str:
+def normalize_scalar(value: Any):
     if value is None:
         return ""
 
@@ -68,7 +68,7 @@ def normalize_scalar(value: Any) -> str:
     return text
 
 
-def normalize_fields_dict(fields: dict[str, Any] | None) -> dict[str, str]:
+def normalize_fields_dict(fields: dict[str, Any] | None):
     out: dict[str, str] = {}
     for key, value in (fields or {}).items():
         normalized = normalize_scalar(value)
@@ -77,7 +77,7 @@ def normalize_fields_dict(fields: dict[str, Any] | None) -> dict[str, str]:
     return out
 
 
-def normalize_ie_result(ie_result: dict[str, Any] | None) -> dict[str, Any]:
+def normalize_ie_result(ie_result: dict[str, Any] | None):
     ie_result = ie_result or {}
     fields = normalize_fields_dict(ie_result.get("fields", ie_result.get("header_fields", {})))
 
@@ -96,7 +96,7 @@ def normalize_ie_result(ie_result: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
-def present_field_names(normalized_ie: dict[str, Any]) -> tuple[set[str], set[str]]:
+def present_field_names(normalized_ie: dict[str, Any]):
     header_present = set((normalized_ie.get("fields") or {}).keys())
     line_present: set[str] = set()
     for item in normalized_ie.get("line_items", []) or []:
@@ -104,7 +104,7 @@ def present_field_names(normalized_ie: dict[str, Any]) -> tuple[set[str], set[st
     return header_present, line_present
 
 
-def diff_fields(base: dict[str, str], other: dict[str, str]) -> DiffResult:
+def diff_fields(base: dict[str, str], other: dict[str, str]):
     base_keys = set(base.keys())
     other_keys = set(other.keys())
 
@@ -121,7 +121,7 @@ def merge_headers(
     base: dict[str, str],
     rerun: dict[str, str],
     preferred: dict[str, str] | None = None,
-) -> dict[str, str]:
+):
     preferred = preferred or {}
     out: dict[str, str] = {}
 
@@ -147,13 +147,13 @@ def merge_line_items(
     rerun_items: list[dict[str, str]],
     *,
     prefer_rerun: bool,
-) -> list[dict[str, str]]:
+):
     if prefer_rerun:
         return rerun_items or base_items
     return base_items or rerun_items
 
 
-def ratio(numerator: int, denominator: int) -> float:
+def ratio(numerator: int, denominator: int):
     if denominator <= 0:
         return 0.5
     return numerator / denominator
@@ -162,7 +162,7 @@ def ratio(numerator: int, denominator: int) -> float:
 def weighted_transition_gain(
     diff: DiffResult,
     profile: dict[str, Any],
-) -> int:
+):
     core = set(profile.get("core_header_fields", []))
     secondary = set(profile.get("secondary_header_fields", []))
 
@@ -185,7 +185,7 @@ def score_extraction(
     profile: dict[str, Any],
     *,
     correctness: float = 0.0,
-) -> ScoreBreakdown:
+):
     header_present, line_present = present_field_names(normalized_ie)
 
     core_header = set(profile.get("core_header_fields", []))
@@ -219,7 +219,7 @@ def score_extraction(
     )
 
 
-def compute_consistency(normalized_ie: dict[str, Any]) -> float:
+def compute_consistency(normalized_ie: dict[str, Any]):
     fields = normalized_ie.get("fields", {})
     checks: list[bool] = []
 
@@ -259,7 +259,7 @@ def compute_consistency(normalized_ie: dict[str, Any]) -> float:
     return sum(1 for passed in checks if passed) / len(checks)
 
 
-def parse_decimal(text: str | None) -> Decimal | None:
+def parse_decimal(text: str | None):
     if not text:
         return None
     cleaned = text.strip()
@@ -282,7 +282,7 @@ def parse_decimal(text: str | None) -> Decimal | None:
         return None
 
 
-def is_date_like(text: str) -> bool:
+def is_date_like(text: str):
     if not text:
         return False
     candidates = [
@@ -302,5 +302,5 @@ def is_date_like(text: str) -> bool:
     return bool(re.search(r"\d{1,4}[./-]\d{1,2}[./-]\d{1,4}", text))
 
 
-def clamp01(value: float) -> float:
+def clamp01(value: float):
     return max(0.0, min(1.0, float(value)))

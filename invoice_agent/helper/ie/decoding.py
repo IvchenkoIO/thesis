@@ -5,7 +5,7 @@ from statistics import median
 from typing import Dict, List, Optional, Tuple
 
 
-def normalize_span_text(text: str) -> str:
+def normalize_span_text(text: str):
     return " ".join(str(text or "").split())
 
 
@@ -15,7 +15,7 @@ def reorder_words_boxes_linewise(
     *,
     y_tol_ratio: float = 0.7,
     min_y_tol: int = 6,
-) -> tuple[List[str], List[List[int]]]:
+):
     if not words or not boxes or len(words) != len(boxes):
         return words, boxes
 
@@ -60,7 +60,7 @@ def build_word_windows(
     *,
     window_words: int,
     stride_words: int,
-) -> List[Tuple[int, int]]:
+):
     if n_words <= 0:
         return []
     if window_words <= 0 or n_words <= window_words:
@@ -78,7 +78,7 @@ def build_word_windows(
     return windows
 
 
-def _pick_best_label(candidates: List[Tuple[str, float]]) -> Tuple[str, float]:
+def pick_best_label(candidates: List[Tuple[str, float]]):
     if not candidates:
         return "O", 0.0
 
@@ -111,7 +111,7 @@ def token_predictions_to_word_predictions(
     token_scores: List[float],
     word_ids: List[Optional[int]],
     n_words: int,
-) -> Tuple[List[str], List[float]]:
+):
     per_word: List[List[Tuple[str, float]]] = [[] for _ in range(n_words)]
 
     for label, score, word_idx in zip(token_labels, token_scores, word_ids):
@@ -122,7 +122,7 @@ def token_predictions_to_word_predictions(
     word_labels: List[str] = []
     word_scores: List[float] = []
     for votes in per_word:
-        label, score = _pick_best_label(votes)
+        label, score = pick_best_label(votes)
         word_labels.append(label)
         word_scores.append(score)
     return word_labels, word_scores
@@ -130,17 +130,17 @@ def token_predictions_to_word_predictions(
 
 def merge_window_word_predictions(
     word_votes: List[List[Tuple[str, float]]],
-) -> Tuple[List[str], List[float]]:
+):
     merged_labels: List[str] = []
     merged_scores: List[float] = []
     for votes in word_votes:
-        label, score = _pick_best_label(votes)
+        label, score = pick_best_label(votes)
         merged_labels.append(label)
         merged_scores.append(score)
     return merged_labels, merged_scores
 
 
-def _union_boxes(boxes: List[List[int]]) -> List[int]:
+def union_boxes(boxes: List[List[int]]):
     if not boxes:
         return [0, 0, 0, 0]
     x0 = min(b[0] for b in boxes)
@@ -156,7 +156,7 @@ def group_bio_spans(
     word_labels: List[str],
     word_scores: List[float],
     page_index: int,
-) -> List[dict]:
+):
     spans: List[dict] = []
 
     cur_label: Optional[str] = None
@@ -166,7 +166,7 @@ def group_bio_spans(
     cur_start_idx: Optional[int] = None
     cur_end_idx: Optional[int] = None
 
-    def flush() -> None:
+    def flush():
         nonlocal cur_label, cur_words, cur_scores, cur_boxes, cur_start_idx, cur_end_idx
         if cur_label and cur_words:
             text = normalize_span_text(" ".join(cur_words))
@@ -176,7 +176,7 @@ def group_bio_spans(
                     "text": text,
                     "page_index": page_index,
                     "score": round(sum(cur_scores) / max(1, len(cur_scores)), 6),
-                    "box": _union_boxes(cur_boxes),
+                    "box": union_boxes(cur_boxes),
                     "start_word_index": cur_start_idx,
                     "end_word_index": cur_end_idx,
                 }

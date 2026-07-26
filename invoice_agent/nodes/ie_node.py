@@ -18,11 +18,11 @@ import invoice_agent.db.minio.minio_store as minio_store
 from invoice_agent.db.minio.minio_keys import ie_run_key
 
 
-def _ie_attempt_key(document_id: str, run_id: str, checkpoint: str) -> str:
+def ie_attempt_key(document_id: str, run_id: str, checkpoint: str):
     checkpoint_part = checkpoint_name(checkpoint)
     return f"documents/{document_id}/ie/runs/{run_id}/{checkpoint_part}/ie.json"
 
-def _validate_inputs(state: State, *, requires_image: bool) -> tuple[List[str], List[str]]:
+def validate_inputs(state: State, *, requires_image: bool):
     page_ocr_keys: List[str] = state.get("ocr_page_keys") or []
     page_image_keys: List[str] = state.get("ocr_page_image_keys") or []
 
@@ -35,24 +35,11 @@ def _validate_inputs(state: State, *, requires_image: bool) -> tuple[List[str], 
     return page_ocr_keys, page_image_keys
 
 
-def ie_node(state: State) -> Dict[str, Any]:
-    """
-    Small orchestrator node.
-
-    Responsibilities:
-      - select checkpoint for current run
-      - instantiate the correct backend runner
-      - load OCR artifacts page by page
-      - aggregate raw predictions
-      - perform lightweight document-level consolidation
-    """
-    print("\n\n\n\n\n")
-    print("=========================")
-    print("INVOICE AGENT - IE NODE")
+def ie_node(state: State):
     selected_checkpoint, candidate_checkpoints, backup_checkpoints, checkpoint_source = select_checkpoint(state)
     runner = build_runner(selected_checkpoint, state)
 
-    page_ocr_keys, page_image_keys = _validate_inputs(state, requires_image=runner.requires_image)
+    page_ocr_keys, page_image_keys = validate_inputs(state, requires_image=runner.requires_image)
 
     n_available = len(page_ocr_keys)
     if runner.requires_image:
@@ -92,8 +79,8 @@ def ie_node(state: State) -> Dict[str, Any]:
         page_debug.append(debug)
 
     fields, line_items = resolve_document_predictions(all_predictions)
-    print("\n ============================== \n")
-    print(f"Extracted {len(fields)} fields and {len(line_items)} line items")
+    #print("\n ============================== \n")
+    #print(f"Extracted {len(fields)} fields and {len(line_items)} line items")
 
     run_id = uuid.uuid4().hex
     attempt_number = len(state.get("ie_runs") or []) + 1
@@ -128,18 +115,10 @@ def ie_node(state: State) -> Dict[str, Any]:
         "page_debug": page_debug,
     }
 
-    '''
     ie_export_key = None
     doc_id = state.get("file_doc_id")
     if doc_id:
-        checkpoint_part = checkpoint_name(selected_checkpoint)
-        ie_export_key = ie_run_key(document_id=doc_id, checkpoint=checkpoint_part)
-        minio_store.put_json(object_key=ie_export_key, payload=run_record)
-    '''
-    ie_export_key = None
-    doc_id = state.get("file_doc_id")
-    if doc_id:
-        ie_export_key = _ie_attempt_key(
+        ie_export_key = ie_attempt_key(
             document_id=str(doc_id),
             run_id=ie_run_id,
             checkpoint=selected_checkpoint,

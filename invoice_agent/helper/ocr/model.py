@@ -36,7 +36,7 @@ def get_doctr_model(
     return model
 
 
-def doc_page_to_pil(page: Any) -> Image.Image:
+def doc_page_to_pil(page: Any):
     if isinstance(page, Image.Image):
         return page
 

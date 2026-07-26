@@ -25,7 +25,7 @@ class BBox:
     right: float
     bottom: float
 
-    def to_absolute(self, width: int, height: int) -> "BBox":
+    def to_absolute(self, width: int, height: int):
         return BBox(
             round(self.left * width),
             round(self.top * height),
@@ -33,7 +33,7 @@ class BBox:
             round(self.bottom * height),
         )
 
-    def to_relative(self, width: int, height: int) -> "BBox":
+    def to_relative(self, width: int, height: int):
         return BBox(
             self.left / width,
             self.top / height,
@@ -42,32 +42,32 @@ class BBox:
         )
 
     @property
-    def h(self) -> float:
+    def h(self) :
         return max(0.0, self.bottom - self.top)
 
     @property
-    def yc(self) -> float:
+    def yc(self):
         return (self.top + self.bottom) / 2.0
 
 
-def _geometry_to_bbox(geometry: List[List[float]]) -> BBox:
+def geometry_to_bbox(geometry: List[List[float]]):
     (l, t), (r, b) = geometry
     return BBox(left=float(l), top=float(t), right=float(r), bottom=float(b))
 
 
-def _bbox_to_geometry(bbox: BBox) -> List[List[float]]:
+def bbox_to_geometry(bbox: BBox):
     return [[bbox.left, bbox.top], [bbox.right, bbox.bottom]]
 
 
-def _clamp_int(x: int, lo: int = 0, hi: int = 1000) -> int:
+def clamp_int(x: int, lo: int = 0, hi: int = 1000):
     return lo if x < lo else hi if x > hi else x
 
 
-def bbox_rel01_to_layoutlm1000(b: BBox) -> List[int]:
-    x0 = _clamp_int(int(round(b.left * 1000)))
-    y0 = _clamp_int(int(round(b.top * 1000)))
-    x1 = _clamp_int(int(round(b.right * 1000)))
-    y1 = _clamp_int(int(round(b.bottom * 1000)))
+def bbox_rel01_to_layoutlm1000(b: BBox):
+    x0 = clamp_int(int(round(b.left * 1000)))
+    y0 = clamp_int(int(round(b.top * 1000)))
+    x1 = clamp_int(int(round(b.right * 1000)))
+    y1 = clamp_int(int(round(b.bottom * 1000)))
     if x1 < x0:
         x0, x1 = x1, x0
     if y1 < y0:
@@ -75,7 +75,7 @@ def bbox_rel01_to_layoutlm1000(b: BBox) -> List[int]:
     return [x0, y0, x1, y1]
 
 
-def dpi_to_pdfium_scale(dpi: int) -> float:
+def dpi_to_pdfium_scale(dpi: int):
     # approx: dpi ≈ 72 * scale
     if dpi <= 0:
         return 1.0
@@ -86,36 +86,36 @@ def dpi_to_pdfium_scale(dpi: int) -> float:
 # Reading order normalization
 # =========================
 @dataclass
-class _WordTok:
+class WordTok:
     text: str
     bbox_rel: BBox
     raw_word: Dict[str, Any]
 
     @property
-    def x0(self) -> float:
+    def x0(self):
         return self.bbox_rel.left
 
     @property
-    def y0(self) -> float:
+    def y0(self):
         return self.bbox_rel.top
 
     @property
-    def yc(self) -> float:
+    def yc(self):
         return self.bbox_rel.yc
 
     @property
-    def h(self) -> float:
+    def h(self):
         return self.bbox_rel.h
 
 
 @dataclass
-class _Line:
-    words: List[_WordTok]
+class LineClass:
+    words: List[WordTok]
     yc: float
     top: float
     bottom: float
 
-    def add(self, w: _WordTok) -> None:
+    def add(self, w: WordTok):
         self.words.append(w)
         n = len(self.words)
         self.yc = (self.yc * (n - 1) + w.yc) / n
@@ -123,16 +123,16 @@ class _Line:
         self.bottom = max(self.bottom, w.bbox_rel.bottom)
 
     @property
-    def height(self) -> float:
+    def height(self):
         return max(0.0, self.bottom - self.top)
 
 
-def _cluster_words_into_lines(
-    words: List[_WordTok],
+def cluster_words_into_lines(
+    words: List[WordTok],
     *,
     y_tol_ratio: float = 0.6,
     min_y_tol: float = 0.002,
-) -> List[_Line]:
+):
     if not words:
         return []
 
@@ -142,16 +142,16 @@ def _cluster_words_into_lines(
 
     words_sorted = sorted(words, key=lambda w: (w.yc, w.x0))
 
-    lines: List[_Line] = []
+    lines: List[LineClass] = []
     for w in words_sorted:
         if not lines:
-            lines.append(_Line(words=[w], yc=w.yc, top=w.bbox_rel.top, bottom=w.bbox_rel.bottom))
+            lines.append(LineClass(words=[w], yc=w.yc, top=w.bbox_rel.top, bottom=w.bbox_rel.bottom))
             continue
         last = lines[-1]
         if abs(w.yc - last.yc) <= y_tol:
             last.add(w)
         else:
-            lines.append(_Line(words=[w], yc=w.yc, top=w.bbox_rel.top, bottom=w.bbox_rel.bottom))
+            lines.append(LineClass(words=[w], yc=w.yc, top=w.bbox_rel.top, bottom=w.bbox_rel.bottom))
 
     for ln in lines:
         ln.words.sort(key=lambda w: (w.x0, w.y0))
@@ -159,12 +159,12 @@ def _cluster_words_into_lines(
     return lines
 
 
-def _split_lines_into_blocks(
-    lines: List[_Line],
+def split_lines_into_blocks(
+    lines: List[LineClass],
     *,
     block_gap_ratio: float = 2.5,
     min_block_gap: float = 0.01,
-) -> List[List[_Line]]:
+):
     if not lines:
         return []
 
@@ -172,8 +172,8 @@ def _split_lines_into_blocks(
     median_lh = float(np.median(line_heights)) if line_heights.size else 0.0
     gap_thr = max(min_block_gap, block_gap_ratio * median_lh)
 
-    blocks: List[List[_Line]] = []
-    cur: List[_Line] = [lines[0]]
+    blocks: List[List[LineClass]] = []
+    cur: List[LineClass] = [lines[0]]
     for prev, nxt in zip(lines, lines[1:]):
         gap = max(0.0, nxt.top - prev.bottom)
         if gap > gap_thr:
@@ -185,8 +185,8 @@ def _split_lines_into_blocks(
     return blocks
 
 
-def _extract_page_words(page: Dict[str, Any], *, snapped: bool) -> List[_WordTok]:
-    out: List[_WordTok] = []
+def extract_page_words(page: Dict[str, Any], *, snapped: bool):
+    out: List[WordTok] = []
     for block in page.get("blocks", []):
         for line in block.get("lines", []):
             for word in line.get("words", []):
@@ -198,7 +198,7 @@ def _extract_page_words(page: Dict[str, Any], *, snapped: bool) -> List[_WordTok
                     geom = word.get("geometry")
                 if geom is None:
                     continue
-                out.append(_WordTok(text=text, bbox_rel=_geometry_to_bbox(geom), raw_word=word))
+                out.append(WordTok(text=text, bbox_rel=geometry_to_bbox(geom), raw_word=word))
     return out
 
 
@@ -211,12 +211,12 @@ def normalize_export_reading_order_inplace(
     rebuild_blocks: bool,
     block_gap_ratio: float,
     min_block_gap: float,
-) -> None:
+):
     for page in export.get("pages", []):
-        all_words = _extract_page_words(page, snapped=snapped)
-        lines = _cluster_words_into_lines(all_words, y_tol_ratio=y_tol_ratio, min_y_tol=min_y_tol)
+        all_words = extract_page_words(page, snapped=snapped)
+        lines = cluster_words_into_lines(all_words, y_tol_ratio=y_tol_ratio, min_y_tol=min_y_tol)
         blocks_lines = (
-            _split_lines_into_blocks(lines, block_gap_ratio=block_gap_ratio, min_block_gap=min_block_gap)
+            split_lines_into_blocks(lines, block_gap_ratio=block_gap_ratio, min_block_gap=min_block_gap)
             if rebuild_blocks
             else [lines]
         )
@@ -232,24 +232,24 @@ def normalize_export_reading_order_inplace(
                         geom = wd.get("snapped_geometry") if snapped else None
                         if geom is None:
                             geom = wd.get("geometry")
-                        bbs.append(_geometry_to_bbox(geom))
+                        bbs.append(geometry_to_bbox(geom))
                     left = min(bb.left for bb in bbs)
                     top = min(bb.top for bb in bbs)
                     right = max(bb.right for bb in bbs)
                     bottom = max(bb.bottom for bb in bbs)
-                    line_geom = _bbox_to_geometry(BBox(left=left, top=top, right=right, bottom=bottom))
+                    line_geom = bbox_to_geometry(BBox(left=left, top=top, right=right, bottom=bottom))
                 else:
                     line_geom = [[0.0, 0.0], [0.0, 0.0]]
 
                 line_dicts.append({"geometry": line_geom, "words": word_dicts})
 
             if line_dicts:
-                bbs = [_geometry_to_bbox(ld["geometry"]) for ld in line_dicts]
+                bbs = [geometry_to_bbox(ld["geometry"]) for ld in line_dicts]
                 left = min(bb.left for bb in bbs)
                 top = min(bb.top for bb in bbs)
                 right = max(bb.right for bb in bbs)
                 bottom = max(bb.bottom for bb in bbs)
-                block_geom = _bbox_to_geometry(BBox(left=left, top=top, right=right, bottom=bottom))
+                block_geom = bbox_to_geometry(BBox(left=left, top=top, right=right, bottom=bottom))
             else:
                 block_geom = [[0.0, 0.0], [0.0, 0.0]]
 
@@ -261,11 +261,11 @@ def normalize_export_reading_order_inplace(
 # =========================
 # Snapping (single-renderer, DocTR pages)
 # =========================
-def _find_nonzero_sequence(
+def find_nonzero_sequence(
     sequence: np.ndarray, stop_at: Optional[int], min_consecutive_nonzero: int, from_start: bool
-) -> Optional[int]:
+):
     if not from_start:
-        pos_from_right = _find_nonzero_sequence(np.flip(sequence), stop_at, min_consecutive_nonzero, True)
+        pos_from_right = find_nonzero_sequence(np.flip(sequence), stop_at, min_consecutive_nonzero, True)
         if pos_from_right is None:
             return None
         return len(sequence) - pos_from_right
@@ -278,14 +278,14 @@ def _find_nonzero_sequence(
     return stop_at
 
 
-def _foreground_text_bbox(
+def foreground_text_bbox(
     foreground_mask: np.ndarray,
     margin_size: int = 5,
     min_char_width_margin: int = 6,
     min_line_height_margin: int = 10,
     min_char_width_inside: int = 2,
     min_line_height_inside: int = 5,
-) -> Optional[BBox]:
+):
     width = int(foreground_mask.shape[1])
     height = int(foreground_mask.shape[0])
     left: Optional[int] = 0
@@ -311,10 +311,10 @@ def _foreground_text_bbox(
             foreground_columns[: int(left)] = 0
             foreground_columns[int(right) :] = 0
 
-        top = _find_nonzero_sequence(foreground_rows, stop_at, min_line_height, True)
-        bottom = _find_nonzero_sequence(foreground_rows, stop_at, min_line_height, False)
-        left = _find_nonzero_sequence(foreground_columns, stop_at, min_char_width, True)
-        right = _find_nonzero_sequence(foreground_columns, stop_at, min_char_width, False)
+        top = find_nonzero_sequence(foreground_rows, stop_at, min_line_height, True)
+        bottom = find_nonzero_sequence(foreground_rows, stop_at, min_line_height, False)
+        left = find_nonzero_sequence(foreground_columns, stop_at, min_char_width, True)
+        right = find_nonzero_sequence(foreground_columns, stop_at, min_char_width, False)
 
         if any(coord is None for coord in [left, right, top, bottom]):
             return None
@@ -322,7 +322,7 @@ def _foreground_text_bbox(
     return BBox(left=float(left), top=float(top), right=float(right), bottom=float(bottom))
 
 
-def _snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image) -> BBox:
+def snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image):
     import cv2  # lazy import
 
     scaled = bbox_rel.to_absolute(page_image.width, page_image.height)
@@ -339,7 +339,7 @@ def _snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image) -> BBox:
     _, arr = cv2.threshold(arr, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     foreground = arr != np.median(arr)
 
-    snapped_crop = _foreground_text_bbox(foreground)
+    snapped_crop = foreground_text_bbox(foreground)
     if snapped_crop is None:
         return bbox_rel
 
@@ -353,7 +353,7 @@ def _snap_bbox_to_text(bbox_rel: BBox, page_image: Image.Image) -> BBox:
     return snapped_page
 
 
-def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Image.Image]) -> None:
+def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Image.Image]):
     pages = export.get("pages", [])
     if len(pages) != len(rendered_pages):
         raise ValueError(f"export pages ({len(pages)}) != rendered pages ({len(rendered_pages)})")
@@ -368,9 +368,9 @@ def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Im
                     geom = word.get("geometry")
                     if geom is None:
                         continue
-                    bbox_rel = _geometry_to_bbox(geom)
-                    snapped = _snap_bbox_to_text(bbox_rel, img)
-                    word["snapped_geometry"] = _bbox_to_geometry(snapped)
+                    bbox_rel = geometry_to_bbox(geom)
+                    snapped = snap_bbox_to_text(bbox_rel, img)
+                    word["snapped_geometry"] = bbox_to_geometry(snapped)
 
 
 # =========================
@@ -379,7 +379,7 @@ def add_snapped_geometry_inplace(export: Dict[str, Any], rendered_pages: List[Im
 _DOCTR_MODELS: Dict[Tuple[Any, ...], Any] = {}
 
 
-def _get_doctr_model(
+def get_doctr_model(
     *,
     det_arch: str,
     reco_arch: str,
@@ -403,7 +403,7 @@ def _get_doctr_model(
     return model
 
 
-def _doc_page_to_pil(page: Any) -> Image.Image:
+def doc_page_to_pil(page: Any):
     if isinstance(page, Image.Image):
         return page
     if isinstance(page, np.ndarray):
@@ -444,7 +444,7 @@ class OcrConfig:
     block_min_gap: float = 0.01
 
 
-def export_to_layoutlm(export: Dict[str, Any], *, snapped: bool) -> Tuple[List[List[str]], List[List[List[int]]]]:
+def export_to_layoutlm(export: Dict[str, Any], *, snapped: bool):
     words_all: List[List[str]] = []
     boxes_all: List[List[List[int]]] = []
 
@@ -462,7 +462,7 @@ def export_to_layoutlm(export: Dict[str, Any], *, snapped: bool) -> Tuple[List[L
                         geom = word.get("geometry")
                     if geom is None:
                         continue
-                    bbox_rel = _geometry_to_bbox(geom)
+                    bbox_rel = geometry_to_bbox(geom)
                     pw.append(text)
                     pb.append(bbox_rel01_to_layoutlm1000(bbox_rel))
         words_all.append(pw)
@@ -479,12 +479,7 @@ def run_ocr_pdf(
     save_images: bool = False,
     out_img_dir: Optional[str | Path] = None,
     skip_if_exists: bool = True,
-) -> Tuple[Dict[str, Any], List[List[str]], List[List[List[int]]], Optional[Path]]:
-    """
-    OCR one PDF and write export JSON.
-
-    Returns: (export_dict, words_per_page, boxes_per_page, image_dir_if_saved)
-    """
+):
     pdf_path = Path(pdf_path)
     out_ocr_json = Path(out_ocr_json)
     out_ocr_json.parent.mkdir(parents=True, exist_ok=True)
@@ -499,9 +494,9 @@ def run_ocr_pdf(
 
     scale = cfg.render_scale if cfg.render_scale is not None else dpi_to_pdfium_scale(cfg.dpi)
     doc = DocumentFile.from_pdf(pdf_bytes, scale=float(scale))
-    rendered_pages = [_doc_page_to_pil(p) for p in doc]
+    rendered_pages = [doc_page_to_pil(p) for p in doc]
 
-    model = _get_doctr_model(
+    model = get_doctr_model(
         det_arch=cfg.det_arch,
         reco_arch=cfg.reco_arch,
         assume_straight_pages=cfg.assume_straight_pages,
@@ -537,7 +532,7 @@ def run_ocr_pdf(
     return export, words, boxes, saved_dir
 
 
-def iter_pdfs(pdf_dir: Path, *, recursive: bool = False) -> Iterable[Path]:
+def iter_pdfs(pdf_dir: Path, *, recursive: bool = False):
     pats = ["*.pdf", "*.PDF"]
     if recursive:
         for pat in pats:
@@ -547,7 +542,7 @@ def iter_pdfs(pdf_dir: Path, *, recursive: bool = False) -> Iterable[Path]:
             yield from pdf_dir.glob(pat)
 
 
-def _default_res_dirs() -> Tuple[Path, Path]:
+def default_res_dirs():
     root = Path(__file__).resolve().parent
     res = root / "res"
     return res / "ocr", res / "img"
@@ -562,7 +557,7 @@ def run_ocr_dir(
     out_img_dir: Optional[str | Path] = None,
     recursive: bool = False,
     skip_if_exists: bool = True,
-) -> None:
+):
     pdf_dir = Path(pdf_dir)
     out_ocr_dir = Path(out_ocr_dir)
     out_ocr_dir.mkdir(parents=True, exist_ok=True)
@@ -636,14 +631,14 @@ def run_ocr_dir(
 # =========================
 # CLI
 # =========================
-def main() -> None:
+def main():
     ap = argparse.ArgumentParser("ocr.py", description="DocTR OCR cache for training (no LangGraph).")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--pdf", type=str, help="Single PDF path")
     src.add_argument("--pdf-dir", type=str, help="Directory with PDFs")
     ap.add_argument("--recursive", action="store_true", help="Recurse into subfolders of --pdf-dir")
 
-    default_ocr_dir, default_img_dir = _default_res_dirs()
+    default_ocr_dir, default_img_dir = default_res_dirs()
     ap.add_argument("--out-ocr-dir", type=str, default=str(default_ocr_dir), help="Output OCR JSON dir")
     ap.add_argument("--out-img-dir", type=str, default=str(default_img_dir), help="Output images root dir")
     ap.add_argument("--save-images", action="store_true", help="Also save rendered page PNGs")

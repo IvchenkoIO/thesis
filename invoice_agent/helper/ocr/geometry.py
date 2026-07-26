@@ -11,7 +11,7 @@ class BBox:
     right: float
     bottom: float
 
-    def to_absolute(self, width: int, height: int) -> "BBox":
+    def to_absolute(self, width: int, height: int):
         return BBox(
             round(self.left * width),
             round(self.top * height),
@@ -19,7 +19,7 @@ class BBox:
             round(self.bottom * height),
         )
 
-    def to_relative(self, width: int, height: int) -> "BBox":
+    def to_relative(self, width: int, height: int):
         return BBox(
             self.left / width,
             self.top / height,
@@ -27,32 +27,32 @@ class BBox:
             self.bottom / height,
         )
 
-    def to_tuple(self) -> Tuple[float, float, float, float]:
+    def to_tuple(self):
         return (self.left, self.top, self.right, self.bottom)
 
     @property
-    def h(self) -> float:
+    def h(self):
         return max(0.0, self.bottom - self.top)
 
     @property
-    def yc(self) -> float:
+    def yc(self):
         return (self.top + self.bottom) / 2.0
 
 
-def geometry_to_bbox(geometry: List[List[float]]) -> BBox:
+def geometry_to_bbox(geometry: List[List[float]]):
     (l, t), (r, b) = geometry
     return BBox(left=float(l), top=float(t), right=float(r), bottom=float(b))
 
 
-def bbox_to_geometry(bbox: BBox) -> List[List[float]]:
+def bbox_to_geometry(bbox: BBox):
     return [[bbox.left, bbox.top], [bbox.right, bbox.bottom]]
 
 
-def clamp_int(x: int, lo: int = 0, hi: int = 1000) -> int:
+def clamp_int(x: int, lo: int = 0, hi: int = 1000):
     return lo if x < lo else hi if x > hi else x
 
 
-def bbox_to_layoutlm(b: BBox) -> List[int]:
+def bbox_to_layoutlm(b: BBox):
     x0 = clamp_int(int(round(b.left * 1000)))
     y0 = clamp_int(int(round(b.top * 1000)))
     x1 = clamp_int(int(round(b.right * 1000)))
